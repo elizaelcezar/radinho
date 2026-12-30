@@ -61,9 +61,9 @@ class LocalHubTest {
         fun close() = transport.close()
     }
 
-    private class Harness(helloTimeoutMs: Long = 5000) {
+    private class Harness(helloTimeoutMs: Long = 5000, room: String? = null) {
         val now = AtomicLong(1000)
-        val hub = LocalHub(clock = { now.get() }, helloTimeoutMs = helloTimeoutMs)
+        val hub = LocalHub(clock = { now.get() }, helloTimeoutMs = helloTimeoutMs, room = room)
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val jobs = ArrayList<Job>()
 
@@ -86,8 +86,21 @@ class LocalHubTest {
         return client to (first as ServerMessage.Welcome)
     }
 
-    private fun audio(senderId: Int, seq: Int, fill: Int = 0x21): ByteArray =
-        AudioPacket.build(senderId, seq, ByteArray(320) { ((it + fill) and 0xFF).toByte() })
+    private suspend fun joinRoom(
+        harness: Harness,
+        id: Int,
+        name: String,
+        room: String,
+    ): Pair<Client, ServerMessage.Welcome> {
+        val client = harness.connect()
+        client.send(Messages.hello(id, name, room))
+        val first = client.nextMessage()
+        assertTrue("Esperava welcome, veio $first", first is ServerMessage.Welcome)
+        return client to (first as ServerMessage.Welcome)
+    }
+
+    private fun audio(senderId: Int, seq: Int, fill: Int = 0x21, direct: Boolean = false): ByteArray =
+        AudioPacket.build(senderId, seq, ByteArray(320) { ((it + fill) and 0xFF).toByte() }, direct = direct)
 
     @Test
     fun handshakePresencePingAndLeave() = runBlocking {
@@ -402,6 +415,129 @@ class LocalHubTest {
             Unit
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun directAudioRoutesOnlyToTargetAndInvalidTargetNeverBroadcasts() = runBlocking {
+        val h = Harness()
+        try {
+            val (a, _) = join(h, 1, "Ana")
+            val (b, _) = join(h, 2, "Bia")
+            val (c, _) = join(h, 3, "Caio")
+            a.awaitPresence(3)
+            b.awaitPresence(2)
+            c.awaitPresence(3)
+
+            // a escolhe b e envia 0x03: só b recebe, com senderId autenticado.
+            a.send(Messages.directTarget(2))
+            val direct = audio(senderId = 99, seq = 7, fill = 0x44, direct = true)
+            a.send(direct)
+            val gotB = b.nextAudio()
+            assertTrue(AudioPacket.isDirect(gotB))
+            assertEquals(1, AudioPacket.senderIdOf(gotB))
+            assertEquals(7, AudioPacket.seqOf(gotB))
+            assertArrayEquals(AudioPacket.copyPayload(direct), AudioPacket.copyPayload(gotB))
+            assertNull(withTimeoutOrNull(150) { c.nextAudio() })
+            assertNull(withTimeoutOrNull(30) { a.nextAudio() })
+
+            // Destino inexistente limpa o alvo; 0x03 seguinte é descartado (nunca broadcast).
+            a.send(Messages.directTarget(999))
+            a.send(audio(senderId = 1, seq = 8, fill = 0x55, direct = true))
+            assertNull(withTimeoutOrNull(150) { b.nextAudio() })
+            assertNull(withTimeoutOrNull(30) { c.nextAudio() })
+
+            // dm 0 + pacote 0x01 volta ao broadcast normal.
+            a.send(Messages.directTarget(0))
+            val broadcast = audio(senderId = 1, seq = 9, fill = 0x66)
+            a.send(broadcast)
+            val gotBBroadcast = b.nextAudio()
+            val gotCBroadcast = c.nextAudio()
+            assertFalse(AudioPacket.isDirect(gotBBroadcast))
+            assertArrayEquals(AudioPacket.copyPayload(broadcast), AudioPacket.copyPayload(gotBBroadcast))
+            assertArrayEquals(AudioPacket.copyPayload(broadcast), AudioPacket.copyPayload(gotCBroadcast))
+
+            a.close()
+            b.close()
+            c.close()
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun directTargetIsClearedWhenPeerLeavesAndCanBeReassigned() = runBlocking {
+        val h = Harness()
+        try {
+            val (a, _) = join(h, 1, "Ana")
+            val (b, _) = join(h, 2, "Bia")
+            val (c, _) = join(h, 3, "Caio")
+            a.awaitPresence(3)
+            b.awaitPresence(2)
+            c.awaitPresence(3)
+
+            a.send(Messages.directTarget(2))
+            a.send(audio(1, 1, 0x10, direct = true))
+            assertTrue(AudioPacket.isDirect(b.nextAudio()))
+
+            b.close()
+            a.awaitPresence(2)
+            c.awaitPresence(2)
+
+            // Após b sair, o alvo privado foi limpo: 0x03 não cai em c.
+            a.send(audio(1, 2, 0x20, direct = true))
+            assertNull(withTimeoutOrNull(150) { c.nextAudio() })
+
+            // Novo destino válido volta a funcionar.
+            a.send(Messages.directTarget(3))
+            a.send(audio(1, 3, 0x30, direct = true))
+            val gotC = c.nextAudio()
+            assertTrue(AudioPacket.isDirect(gotC))
+            assertEquals(3, AudioPacket.seqOf(gotC))
+
+            a.close()
+            c.close()
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun roomCodeRejectsDifferentRoomAndIsolatesPresence() = runBlocking {
+        val h = Harness(room = "123456")
+        try {
+            val (a, wa) = joinRoom(h, 1, "Ana", "123456")
+            assertEquals("123456", wa.room)
+            val (b, wb) = joinRoom(h, 2, "Bia", "123456")
+            assertEquals("123456", wb.room)
+            a.awaitPresence(2)
+            b.awaitPresence(2)
+
+            val wrong = h.connect()
+            wrong.send(Messages.hello(3, "Caio", "654321"))
+            val err = wrong.nextMessage()
+            assertTrue(err is ServerMessage.ErrorMsg)
+            assertEquals("bad_room", (err as ServerMessage.ErrorMsg).code)
+            assertNull(withTimeoutOrNull(1000) { wrong.transport.receive() })
+
+            val missing = h.connect()
+            missing.send(Messages.hello(4, "Dora"))
+            val errMissing = missing.nextMessage()
+            assertTrue(errMissing is ServerMessage.ErrorMsg)
+            assertEquals("bad_room", (errMissing as ServerMessage.ErrorMsg).code)
+            assertNull(withTimeoutOrNull(1000) { missing.transport.receive() })
+
+            // A sala correta continua funcionando e sem vazamento de presença:
+            // conexões rejeitadas não geram presence, então o próximo quadro é o pong.
+            a.send(Messages.ping())
+            assertEquals(ServerMessage.Pong(1), a.nextMessage())
+            b.send(Messages.ping())
+            assertEquals(ServerMessage.Pong(1), b.nextMessage())
+
+            a.close()
+            b.close()
+        } finally {
+            h.close()
         }
     }
 }

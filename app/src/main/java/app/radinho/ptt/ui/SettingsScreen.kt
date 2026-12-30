@@ -141,15 +141,13 @@ fun SettingsScreen(
             onValueChange = { onNameChange(it.take(20)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Nome no canal") },
             placeholder = { Text("Meu celular") },
-            supportingText = { Text("${state.name.length}/20 caracteres") },
             shape = RoundedCornerShape(18.dp),
             colors = fieldColors,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         )
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         SectionLabel("Servidor de internet")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -161,15 +159,9 @@ fun SettingsScreen(
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Servidor de internet") },
             placeholder = { Text(ServerUrl.PLACEHOLDER) },
             isError = state.serverError != null,
-            supportingText = {
-                Text(
-                    state.serverError
-                        ?: "Auto-hospedado (veja o README). Use wss://seu-host/ws; ws:// só em rede local."
-                )
-            },
+            supportingText = state.serverError?.let { error -> { Text(error) } },
             shape = RoundedCornerShape(18.dp),
             colors = fieldColors,
             keyboardOptions = KeyboardOptions(
@@ -183,31 +175,33 @@ fun SettingsScreen(
                 }
             }),
         )
-        Spacer(Modifier.height(4.dp))
-        Button(
-            onClick = {
-                if (onSaveServer(serverDraft)) {
-                    serverDraft = ServerUrl.normalize(serverDraft, BuildConfig.DEBUG) ?: serverDraft
-                    serverSaved = true
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Surface2,
-                contentColor = Cream,
-            ),
-        ) {
-            Text("Salvar servidor", style = MaterialTheme.typography.labelLarge)
-        }
         Spacer(Modifier.height(8.dp))
-        SecondaryButton(
-            text = if (state.serverTest.testing) "Testando…" else "Testar conexão",
-            onClick = { onTestServer(serverDraft) },
-            enabled = !state.serverTest.testing && serverDraft.isNotBlank(),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton(
+                text = if (state.serverTest.testing) "Testando…" else "Testar",
+                onClick = { onTestServer(serverDraft) },
+                enabled = !state.serverTest.testing && serverDraft.isNotBlank(),
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = {
+                    if (onSaveServer(serverDraft)) {
+                        serverDraft = ServerUrl.normalize(serverDraft, BuildConfig.DEBUG) ?: serverDraft
+                        serverSaved = true
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Surface2,
+                    contentColor = Cream,
+                ),
+            ) {
+                Text("Salvar", style = MaterialTheme.typography.labelLarge)
+            }
+        }
         if (state.serverTest.testing) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,28 +219,15 @@ fun SettingsScreen(
         }
         if (serverSaved && state.serverUrl.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Servidor salvo: ${state.serverUrl}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Mint,
-            )
+            Text("Salvo", style = MaterialTheme.typography.bodySmall, color = Mint)
         }
-        if (state.serverUrl.isNotBlank()) {
-            val plaintext = ServerUrl.isPlaintext(state.serverUrl)
+        if (state.serverUrl.isNotBlank() && ServerUrl.isPlaintext(state.serverUrl)) {
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .background(if (plaintext) Orange else Mint, RoundedCornerShape(50))
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = if (plaintext) "Sem TLS — use apenas em rede local" else "Conexão segura (wss://)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (plaintext) Orange else Mint,
-                )
-            }
+            Text(
+                text = "Sem TLS — use apenas em rede local",
+                style = MaterialTheme.typography.bodySmall,
+                color = Orange,
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -274,7 +255,7 @@ fun SettingsScreen(
                     Text("Toque para falar", style = MaterialTheme.typography.titleMedium, color = Cream)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "Toque uma vez para começar e outra para parar. Desligado: segure o botão para falar.",
+                        "Toque para iniciar e parar.",
                         style = MaterialTheme.typography.bodySmall,
                         color = CreamMuted,
                     )
@@ -306,24 +287,17 @@ fun SettingsScreen(
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(Surface2, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = Mint,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = Mint,
+                    modifier = Modifier.size(19.dp),
+                )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = "O áudio não é gravado. No Wi-Fi local, quem está na mesma rede pode entrar. Na internet, o áudio passa pelo servidor configurado, sem criptografia de ponta a ponta.",
+                    text = "O áudio não é gravado.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Cream,
                 )
@@ -341,7 +315,7 @@ fun SettingsScreen(
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    text = "O canal continua ouvindo com o app fechado, mas o Android pode encerrá-lo se a economia de bateria do aparelho for agressiva. Permita o Radinho em segundo plano para evitar interrupções.",
+                    text = "Mantenha o app em segundo plano para continuar ouvindo.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Cream,
                 )

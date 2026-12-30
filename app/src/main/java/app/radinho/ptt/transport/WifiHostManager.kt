@@ -27,6 +27,7 @@ class WifiHostManager(
     context: Context,
     private val onFatalError: ((String) -> Unit)? = null,
     private val autoNode: String? = null,
+    private val autoRoom: String? = null,
 ) {
     data class Started(val ip: String?, val port: Int)
 
@@ -179,8 +180,13 @@ class WifiHostManager(
                 }
                 val text = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
                 if (text == Discovery.DISCOVER_MESSAGE) {
-                    val reply = Discovery.buildAnnounce(port, displayName, auto = autoNode != null, node = autoNode)
-                        .toByteArray(Charsets.UTF_8)
+                    val reply = Discovery.buildAnnounce(
+                        port,
+                        displayName,
+                        auto = autoNode != null,
+                        node = autoNode,
+                        room = autoRoom,
+                    ).toByteArray(Charsets.UTF_8)
                     runCatching {
                         socket.send(DatagramPacket(reply, reply.size, packet.address, packet.port))
                     }

@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.0.0/Radinho-1.0.0.apk> |
-| SHA-256 do APK | `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.1.0/Radinho-1.1.0.apk> |
+| SHA-256 do APK | `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -55,7 +55,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 3. Verificações feitas no ambiente público
 
 - `GET https://radinho.168.138.247.146.sslip.io/health` → `200`:
-  `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}`.
+  `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}` (verificação da versão 1.0.0; a 1.1.0 está descrita abaixo).
 - `GET /` → JSON com nome, versão, protocolo e endpoints.
 - Dois clientes `ws` reais conectados em
   `wss://radinho.168.138.247.146.sslip.io/ws` na sala `482913`:
@@ -86,6 +86,19 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   pode ficar atrás do túnel existente; nesse caso adicione o hostname no painel
   do túnel/Dokploy, use `wss://<hostname>/ws` e recompile o APK com essa URL.
   Nada disso foi alterado nesta publicação.
+
+## 4.1 Publicação 1.1.0 (áudio direto, salas e DSP)
+
+- Relay `radinho-relay` atualizado para a versão `1.1.0` (suporte a `dm` e
+  pacotes `0x03`; mesmas rotas `/ws`, `/health` e porta interna 8080).
+- APK 1.1.0 (`versionCode 2`) assinado v2 (`CN=Radinho`), 11.806.111 bytes,
+  SHA-256 `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`,
+  publicado na release `v1.1.0` com o asset `Radinho-1.1.0.apk` e cópia em
+  `/workspace/Radinho-1.1.0.apk`.
+- Verificação pública em 30/12/2026: `GET /health` → `200` com
+  `{"ok":true,"service":"radinho-relay","version":"1.1.0",...}`; E2E WSS com
+  `dm`/`0x03` entre dois clientes reais (só o destino recebe o áudio direto,
+  broadcast continua em `0x01`).
 
 ## 5. Segurança e operação
 

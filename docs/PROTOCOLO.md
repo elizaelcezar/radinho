@@ -10,19 +10,30 @@ testes e este documento.
 - Compressão: **G.711 µ-law** (8 bits por amostra), sem estado entre quadros.
 - Quadro: 320 amostras = **20 ms** → 320 bytes comprimidos.
 - Taxa durante a fala: **128 kbit/s** por transmissor (half-duplex).
+- DSP de voz no app (sem estado entre quadros): na captura, passa-altas ~78 Hz,
+  low-shelf +2,8 dB em 220 Hz, corte de -1,5 dB em 480 Hz, presença +3 dB em
+  3 kHz, high-shelf +1,5 dB em 5,5 kHz e nivelador/limitador suave; na
+  reprodução, EQ complementar (+1,8 dB em 200 Hz, -1 dB em 450 Hz, +2 dB em
+  2,8 kHz, +1 dB em 6 kHz) e leveler/limiter. Captura em `VOICE_RECOGNITION`
+  com fallback para `MIC`/`VOICE_COMMUNICATION`, sem efeitos de plataforma.
 
 ### Pacote de áudio (325 bytes)
 
 | Offset | Tamanho | Conteúdo |
 | --- | --- | --- |
-| 0 | 1 | Tipo `0x01` (áudio) |
+| 0 | 1 | Tipo: `0x01` (áudio da sala) ou `0x03` (áudio direto/privado) |
 | 1 | 2 | `senderId` uint16 big-endian (1..65535) |
 | 3 | 2 | `seq` uint16 big-endian (incrementa a cada quadro, com wrap) |
 | 5 | 320 | Amostras G.711 µ-law |
 
 O cliente preenche `senderId` com o próprio id; o hub/servidor **sobrescreve**
-esses dois bytes com o id autenticado da conexão antes de retransmitir. O
-transmissor nunca recebe o próprio áudio de volta.
+esses dois bytes com o id autenticado da conexão antes de retransmitir, sem
+alterar o tipo. O transmissor nunca recebe o próprio áudio de volta.
+
+O tipo `0x03` (áudio direto) só é aceito quando o remetente definiu um destino
+válido na mesma sala via `dm`. Se o destino não existir, tiver saído, for o
+próprio remetente ou o comando `dm` estiver ausente/inválido, o quadro é
+descartado e o destino é limpo — **nunca** há fallback para broadcast.
 
 ## 2. Mensagens de texto (JSON UTF-8)
 
@@ -30,6 +41,10 @@ transmissor nunca recebe o próprio áudio de volta.
 
 - `{"t":"hello","v":1,"id":1234,"name":"Ana"}` — primeira mensagem, obrigatória
   (na Internet, inclui também `"room":"123456"`).
+- `{"t":"dm","v":1,"to":1234}` — define o destinatário do áudio direto
+  (`0x03`) na sala atual; `to:0` limpa e volta a falar para todos. O destino
+  precisa estar presente na mesma sala e ser diferente do remetente; caso
+  contrário (ou se o destino sair), o destino é limpo e novo `dm` é exigido.
 - `{"t":"ping"}` — opcional; o hub/servidor responde `{"t":"pong","v":1}`.
 
 ### Hub/servidor → cliente
@@ -53,6 +68,8 @@ transmissor nunca recebe o próprio áudio de volta.
 - `id`: inteiro 1..65535. Em colisão na sala, o servidor/hub atribui outro id
   livre e informa no `welcome`.
 - Limite: **8 participantes por sala** (incluindo o host no modo local).
+- `dm`: `v` precisa ser `1` e `to` inteiro em `0..65535`; inválido limpa o
+  destino (fail-closed).
 - O hub/servidor ignora ou rejeita `hello` repetido e mensagens JSON
   desconhecidas de clientes.
 
@@ -89,7 +106,8 @@ transmissor nunca recebe o próprio áudio de volta.
 ```
 
 - `payload` é exatamente o que trafegaria no WebSocket: um pacote de áudio de
-  325 bytes (primeiro byte `0x01`) **ou** um JSON UTF-8 (primeiro byte `{`).
+  325 bytes (primeiro byte `0x01` ou `0x03`) **ou** um JSON UTF-8 (primeiro
+  byte `{`).
 - `length` válido: 1..4096. Valor inválido encerra a conexão.
 - O cliente TCP conecta com timeout de 8 s, envia `hello` e aguarda `welcome`
   por até 5 s.
@@ -99,6 +117,9 @@ transmissor nunca recebe o próprio áudio de volta.
 ```json
 {"app":"radinho","v":1,"port":8989,"name":"Celular da Ana"}
 ```
+
+No modo Automático, o anúncio inclui `auto`, `node` e, quando há código de
+sala, `room` (seção 7.1).
 
 - O cliente de descoberta envia `RADINHO_DISCOVER_V1` para
   `255.255.255.255:8988` e para os endereços de broadcast das interfaces
@@ -132,13 +153,19 @@ Regras idênticas de sala e de fluxo:
    - No host local, o áudio do próprio host passa pela mesma regra; se estiver
      ocupado, o app do host recebe o aviso de ocupado localmente.
 4. O host/servidor nunca ecoa áudio para o remetente.
-5. Sem gravação, sem banco de dados e sem histórico de áudio. Salas vazias são
+5. **Áudio direto (`0x03`)**: só é entregue ao destino escolhido via `dm` na
+   mesma sala, respeitando o mesmo floor/controle de fala. Destino ausente ou
+   inválido descarta o quadro (fail-closed). Quando o destino sai, o destino
+   direto de quem falava com ele é limpo.
+6. No Automático local, o hub pode ter um `room` (6 dígitos): `hello` com
+   `room` diferente ou ausente recebe `error`/`bad_room` e é fechado.
+7. Sem gravação, sem banco de dados e sem histórico de áudio. Salas vazias são
    descartadas imediatamente (Internet) ou encerradas com o canal (local).
 
 ## 5. Servidor Internet — HTTP
 
 - `GET /health` → `200 application/json`:
-  `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}`
+  `{"ok":true,"service":"radinho-relay","version":"1.1.0","rooms":0,"clients":0}`
 - `GET /` → `200 application/json` com nome, versão e endpoints (sem HTML).
 - WebSocket em `/ws`; qualquer outro caminho → `404` JSON; upgrade com
   `Origin` → `403` JSON (`forbidden_origin`).
@@ -180,6 +207,10 @@ no PTT e o botão reage no mesmo frame do toque.
   inteira; o buffer do `AudioTrack` deve ser apenas o mínimo estável.
 - **Captura pronta**: `AudioRecord`/`AudioTrack` são preparados ao entrar no
   canal; o PTT apenas inicia/para a captura, sem recriar o motor de áudio.
+- **Qualidade de voz**: DSP puro in-place por quadro (sem alocação) com EQ de
+  captura e reprodução + leveler/soft-limiter descritos na seção 1, evitando
+  timbre “de lata” e estouros; `AudioRecord` e `AudioTrack` rodam em threads
+  `URGENT_AUDIO`, com buffer mínimo estável (`AudioBufferPolicy`).
 - **UI desacoplada do áudio**: o caminho de cada quadro (20 ms) não atualiza o
   estado do Compose; só mudanças de estado (início/fim de fala, participantes,
   conexão) recompoem a tela. Animações rodam a 60 fps.
@@ -200,31 +231,32 @@ prioridade:
 A escolha é por disponibilidade/prioridade, não por medição de velocidade; a
 troca de transporte faz uma reconexão breve e explícita (“Trocando para…”).
 
-### 7.1 Wi-Fi local automático (sem código)
+### 7.1 Wi-Fi local automático (sala opcional)
 
 - Cada celular em Automático mantém um host local (TCP 8989..8998 + UDP 8988)
   e consulta a descoberta periodicamente.
-- O anúncio UDP do host em Automático é o mesmo da seção 3.2, com dois campos
-  opcionais a mais:
+- O anúncio UDP do host em Automático é o mesmo da seção 3.2, com campos
+  opcionais a mais (`node` e, quando há código de sala, `room`):
 
 ```json
-{"app":"radinho","v":1,"port":8989,"name":"Celular da Ana","auto":1,"node":"a1b2c3d4"}
+{"app":"radinho","v":1,"port":8989,"name":"Celular da Ana","auto":1,"node":"a1b2c3d4","room":"123456"}
 ```
 
   - `auto: 1` identifica um host de Automático; `node` é um id local aleatório
     persistente de 8 hexadecimais (não é o id de participante do protocolo).
-  - Implementações antigas ignoram os campos extras; clientes manuais não os
-    enviam.
-- Qualquer aparelho em Automático na mesma rede local é considerado par (não
-  há código/filtro de sala no modo local). Dois aparelhos só se conectam se o
-  `node` menor (comparação lexicográfica) for o host: o aparelho de `node`
-  maior conecta ao host de menor `node` entre os descobertos; o de menor `node`
-  apenas aceita. Isso evita conexões duplicadas quando ambos estão em
-  Automático.
-- O `hello` local do Automático não inclui `room` (igual ao modo manual). O
-  `room` só existe no fallback Internet.
+  - `room` é o código de 6 dígitos quando a sala é fechada; sem código, o campo
+    é omitido (sala aberta). Implementações antigas ignoram campos extras.
+- O código isola a sala também no modo local: o cliente só considera hosts
+  Automáticos com o **mesmo** `room` (ou ambos sem código); o `hello` local
+  inclui o mesmo `room` quando há código e o `LocalHub` rejeita com
+  `bad_room` qualquer `room` diferente/ausente. Sem código, a eleição continua
+  aberta como antes.
+- Dois aparelhos só se conectam se o `node` menor (comparação lexicográfica)
+  for o host: o aparelho de `node` maior conecta ao host de menor `node` entre
+  os descobertos da mesma sala; o de menor `node` apenas aceita. Isso evita
+  conexões duplicadas quando ambos estão em Automático.
 
-### 7.2 Bluetooth automático (sem código)
+### 7.2 Bluetooth automático (sala opcional)
 
 - Cada aparelho em Automático abre o servidor RFCOMM do Radinho (mesmo UUID),
   se o Bluetooth estiver ligado e permitido.
@@ -233,21 +265,30 @@ troca de transporte faz uma reconexão breve e explícita (“Trocando para…�
   aparelho com nome maior tenta conectar aos aparelhos pareados com nome menor;
   o de nome menor apenas escuta. Nomes iguais não geram tentativa automática
   (fallback para Wi-Fi/Internet).
-- O `hello` é o mesmo do modo local manual (sem `room`); qualquer aparelho
-  Radinho em Automático pareado é aceito. O host pode aceitar vários clientes
-  (até 8 no total). O cliente tenta os pareados elegíveis em sequência, com
-  timeout curto por tentativa, e para ao encontrar o primeiro host válido.
+- O `hello` inclui o `room` do Automático quando há código; o host local só
+  aceita o mesmo código (`bad_room` caso contrário). Sem código, qualquer
+  aparelho Radinho em Automático pareado é aceito (o host pode aceitar vários
+  clientes, até 8 no total). O cliente tenta os pareados elegíveis em
+  sequência, com timeout curto por tentativa, e para ao encontrar o primeiro
+  host válido.
 
-### 7.3 Internet e troca automática
+### 7.3 Internet, salas e troca automática
 
 - **Sem código informado** (ou sem servidor configurado), o Automático é
-  somente local: mantém Wi-Fi e Bluetooth ativos e fica em “Procurando alguém
-  por perto…” até encontrar um par. Nada de configuração é exigido para usar
-  perto.
-- **Com código de 6 dígitos e servidor configurado**, o app entra na sala via
-  WebSocket com esse `room` quando não há par local, e mantém a presença local
-  ativa. Ao detectar um par local elegível, troca para o transporte local de
-  maior prioridade.
+  somente local: mantém Wi-Fi e Bluetooth ativos na sala aberta e fica em
+  “Procurando alguém por perto…” até encontrar um par. Nada de configuração é
+  exigido para usar perto.
+- **Com código de 6 dígitos**, o app isola a sala no local e usa o fallback
+  Internet com esse `room` quando há servidor configurado. Ao detectar um par
+  local elegível da mesma sala, troca para o transporte local de maior
+  prioridade.
+- O app guarda até 8 salas em `Minhas salas`, cada uma com o código e o
+  **modo de criação** (`AUTO` ou `INTERNET`), sem códigos duplicados entre os
+  modos; criar uma sala sorteia um código inédito e selecionar/entrar numa sala
+  salva muda o app para o modo em que ela foi criada. No Automático, o código
+  isola a sala em Wi‑Fi local/Bluetooth e no fallback Internet; no modo
+  Internet, a sala é isolada no relay. Cada código é uma sala independente no
+  mesmo relay (até 8 participantes por sala, várias salas simultâneas).
 - Se o transporte local cair, volta ao próximo disponível (Bluetooth ou
   Internet) e retoma a busca local. Se não houver servidor nem par local, o
   canal fica em “Procurando alguém por perto…”, com o PTT desabilitado, sem

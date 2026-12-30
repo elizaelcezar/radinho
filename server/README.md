@@ -43,10 +43,10 @@ Verificação rápida com o servidor rodando:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
-# {"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}
+# {"ok":true,"service":"radinho-relay","version":"1.1.0","rooms":0,"clients":0}
 
 curl -i http://127.0.0.1:8080/
-# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.0.0","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
+# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.1.0","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
 ```
 
 Exemplo mínimo de cliente local (salve como `cliente.mjs` dentro de `server/`
@@ -106,7 +106,7 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 
 | Rota | Método | Resposta |
 | --- | --- | --- |
-| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":<n>,"clients":<n>}` |
+| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.1.0","rooms":<n>,"clients":<n>}` |
 | `/` | `GET` (ou `HEAD`) | `200` com nome, versão, protocolo e endpoints. |
 | qualquer outra rota | — | `404` JSON `{"t":"error","code":"not_found",...}`. |
 | `/` ou `/health` com outro método | — | `405` JSON `{"t":"error","code":"method_not_allowed",...}`. |
@@ -133,7 +133,8 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 - Primeiro quadro em até **5 s** deve ser texto JSON
   `{"t":"hello","v":1,"room":"123456","id":1234,"name":"Ana"}`.
 - Texto = JSON; binário = pacote de áudio de **325 bytes** começando com `0x01`
-  (`[0x01][senderId uint16 BE][seq uint16 BE][320 bytes G.711 µ-law]`).
+  (sala) ou `0x03` (direto/privado)
+  (`[tipo][senderId uint16 BE][seq uint16 BE][320 bytes G.711 µ-law]`).
 - Erros durante o handshake/uso: `{"t":"error","v":1,"code":"...","message":"..."}`
   seguido de fechamento (normalmente `1008`).
 
@@ -143,8 +144,24 @@ Servidor → cliente: `welcome`, `presence` (lista completa, na ordem estável d
 entrada), `busy`, `pong`, `error`.
 
 Cliente → servidor: `hello` (primeira e única), `ping` (→ `{"t":"pong","v":1}`),
-pacotes binários de áudio. `hello` repetido, JSON inválido após o hello e tipos
+`dm` (destino do áudio direto; `to:0` limpa) e pacotes binários de áudio de sala
+(`0x01`) ou direto (`0x03`). `hello` repetido, JSON inválido após o hello e tipos
 desconhecidos são ignorados.
+
+### Áudio direto (`dm` + `0x03`)
+
+- `{"t":"dm","v":1,"to":<id>}` só vale para participante presente na **mesma
+  sala** e diferente do remetente; `{"t":"dm","v":1,"to":0}` limpa e volta ao
+  broadcast normal.
+- Comando inválido (versão errada, `to` não inteiro/fora de `0..65535`,
+  inexistente, de outra sala ou igual ao remetente) limpa o destino.
+- Pacote `0x03` sem destino válido é descartado (**fail-closed**, nunca vira
+  broadcast). Se o destino sair, o destino de quem falava com ele é limpo.
+- O contador `audioDirectFramesAccepted` em `stats()` acompanha os quadros
+  diretos aceitos; `audioFramesAccepted` cobre só os de sala.
+- O `senderId` continua sendo sobrescrito pelo id autenticado da conexão; o
+  relay entrega o `0x03` apenas ao destino, sem eco ao remetente e respeitando
+  backpressure/floor.
 
 ### Validação do hello
 
@@ -171,7 +188,7 @@ desconhecidos são ignorados.
 | `bad_id` | `id` não é inteiro em `1..65535`. | `1008` |
 | `too_large` | Mensagem acima de 4096 bytes. | `1009` (fechado pela `ws` após o erro) |
 | `rate_limited` | Flood: buckets de taxa esgotados. | `1008` |
-| `bad_audio` | Binário após o hello com tamanho ≠ 325 ou primeiro byte ≠ `0x01` (extensão deste servidor; o contrato não define código específico para pacote malformado). | `1008` |
+| `bad_audio` | Binário após o hello com tamanho ≠ 325 ou primeiro byte fora de `0x01`/`0x03` (extensão deste servidor; o contrato não define código específico para pacote malformado). | `1008` |
 | `server_busy` | `hello` para sala **nova** com `maxRooms` atingido (`"Servidor lotado; tente novamente"`). Também é o código do `503` JSON quando o upgrade é recusado por `maxConnections`/`maxPendingHellos`. | `1008` (WS) ou HTTP `503` (upgrade) |
 | `forbidden_origin` | Upgrade WebSocket com cabeçalho `Origin` não vazio (cross-site WebSocket hijacking). | HTTP `403` JSON, socket encerrado |
 
@@ -360,6 +377,10 @@ porta efêmera (`127.0.0.1:0`) e clientes `ws`:
 - presença com 2 clientes, ordem estável e atualização na saída;
 - relay de áudio: `senderId` sobrescrito, 325 bytes preservados, sem eco;
 - isolamento entre salas (presença, áudio e floor);
+- áudio direto: `dm` roteia `0x03` só ao destino (sem eco/aos demais), `dm 0`
+  volta ao broadcast, comando inválido/inexistente/de outra sala/self é
+  fail-closed, destino que sai limpa o alvo e permite novo `dm`, contadores
+  `audioFramesAccepted`/`audioDirectFramesAccepted` conferidos;
 - sala cheia (9º recebe `room_full` e não gera presença);
 - sala inválida, hello inválido, binário antes do hello, nome sanitizado
   (controles C0/C1 e formatação Unicode `\p{Cf}` como RLO/ZWSP/ZWJ/BOM,

@@ -1,6 +1,7 @@
 package app.radinho.ptt.service
 
 import app.radinho.ptt.protocol.Discovery
+import app.radinho.ptt.protocol.Validation
 import app.radinho.ptt.ui.Mode
 import kotlin.random.Random
 
@@ -40,12 +41,18 @@ object AutoPolicy {
 
     /**
      * Wi‑Fi local automático: só o aparelho de node MAIOR conecta ao host de MENOR node
-     * entre os hosts automáticos descobertos. Retorna null se não há host elegível.
+     * entre os hosts automáticos descobertos NA MESMA SALA (mesmo código, ou ambos sem
+     * código). Retorna null se não há host elegível.
      */
-    fun shouldActAsWifiClient(myNode: String, hosts: List<Discovery.HostInfo>): Discovery.HostInfo? {
+    fun shouldActAsWifiClient(
+        myNode: String,
+        hosts: List<Discovery.HostInfo>,
+        room: String? = null,
+    ): Discovery.HostInfo? {
         val mine = parseNode(myNode) ?: return null
+        val expectedRoom = room?.takeIf { Validation.isValidRoom(it) }
         return hosts.asSequence()
-            .filter { it.auto }
+            .filter { it.auto && it.room == expectedRoom }
             .mapNotNull { host -> host.node?.let { raw -> parseNode(raw)?.let { node -> host to node } } }
             .filter { (_, node) -> node < mine }
             .minByOrNull { (_, node) -> node }

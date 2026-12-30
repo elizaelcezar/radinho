@@ -1,5 +1,6 @@
 package app.radinho.ptt.ui
 
+import app.radinho.ptt.data.SavedRoom
 import app.radinho.ptt.protocol.PeerInfo
 
 enum class Mode(val title: String, val legend: String) {
@@ -21,11 +22,17 @@ data class SessionState(
     val peers: List<PeerInfo> = emptyList(),
     val remoteSpeakerId: Int? = null,
     val receiving: Boolean = false,
+    /** true quando o áudio recebido é privado (direto para este aparelho). */
+    val receivingDirect: Boolean = false,
     val transmitting: Boolean = false,
+    /** Participante escolhido para receber o áudio privado; null = falar com a sala toda. */
+    val directTargetId: Int? = null,
     val notice: String? = null,
 ) {
     val others: List<PeerInfo> get() = peers.filter { it.id != myId }
     val canTalk: Boolean get() = phase == ChannelPhase.ACTIVE && !receiving && !transmitting
+    val directTarget: PeerInfo?
+        get() = directTargetId?.let { id -> others.firstOrNull { it.id == id } }
 }
 
 data class ChannelUiState(
@@ -50,6 +57,9 @@ data class ChannelUiState(
     val others: List<PeerInfo> get() = session.others
     val remoteSpeakerName: String?
         get() = session.remoteSpeakerId?.let { id -> peers.firstOrNull { it.id == id }?.name }
+    /** Nome do participante escolhido para áudio privado (null = sala toda). */
+    val directTargetName: String?
+        get() = session.directTarget?.name
 
     /** Resumo curto para banner/notificação, ex. "Internet · Canal 123456". */
     val shortLabel: String
@@ -90,6 +100,8 @@ data class UiState(
     val serverUrl: String = "",
     val tapToTalk: Boolean = false,
     val roomInput: String = "",
+    /** Salas criadas/entradas pelo usuário (código + modo de criação), persistentes no aparelho. */
+    val savedRooms: List<SavedRoom> = emptyList(),
     val channel: ChannelUiState? = null,
     /** Canal ativo minimizado: tela inicial mostra o banner "Canal ativo em segundo plano". */
     val minimized: Boolean = false,

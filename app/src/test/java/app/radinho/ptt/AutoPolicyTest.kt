@@ -22,8 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutoPolicyTest {
-    private fun host(name: String, node: String?, auto: Boolean = true) =
-        Discovery.HostInfo(name, "192.168.0.10", 8989, auto = auto, node = node)
+    private fun host(name: String, node: String?, auto: Boolean = true, room: String? = null) =
+        Discovery.HostInfo(name, "192.168.0.10", 8989, auto = auto, node = node, room = room)
 
     private fun autoChannel(
         transport: Mode? = null,
@@ -77,6 +77,21 @@ class AutoPolicyTest {
         assertNull(AutoPolicy.shouldActAsWifiClient("90000000", listOf(host("Manual", "00000001", auto = false))))
         // node inválido nunca conecta
         assertNull(AutoPolicy.shouldActAsWifiClient("xyz", hosts))
+    }
+
+    @Test
+    fun wifiAutoDiscoveryRespectsRoomIsolation() {
+        val sameRoom = host("Mesma sala", "10000000", room = "123456")
+        val otherRoom = host("Outra sala", "05000000", room = "654321")
+        val openRoom = host("Sem sala", "01000000", room = null)
+        val hosts = listOf(otherRoom, openRoom, sameRoom)
+
+        // Com código, só considera hosts anunciando o mesmo código (ignora node menor de outras salas).
+        assertEquals(sameRoom, AutoPolicy.shouldActAsWifiClient("90000000", hosts, room = "123456"))
+        // Sem código, só considera hosts também sem código (sala aberta).
+        assertEquals(openRoom, AutoPolicy.shouldActAsWifiClient("90000000", hosts, room = null))
+        // Código sem host correspondente não conecta a ninguém.
+        assertNull(AutoPolicy.shouldActAsWifiClient("90000000", hosts, room = "999999"))
     }
 
     @Test

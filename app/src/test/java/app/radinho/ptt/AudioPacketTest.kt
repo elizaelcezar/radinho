@@ -40,6 +40,28 @@ class AudioPacketTest {
         assertEquals(0x01, buf[0].toInt())
         assertEquals(0xFFFE, AudioPacket.senderIdOf(buf))
         assertEquals(0x0102, AudioPacket.seqOf(buf))
+        assertFalse(AudioPacket.isDirect(buf))
+    }
+
+    @Test
+    fun directAudioPacketUsesType0x03AndRemainsValidAudio() {
+        val payload = ulaw(5)
+        val direct = AudioPacket.build(7, 99, payload, direct = true)
+        assertEquals(0x03, direct[0].toInt() and 0xFF)
+        assertTrue(AudioPacket.isAudio(direct))
+        assertTrue(AudioPacket.isDirect(direct))
+        assertEquals(7, AudioPacket.senderIdOf(direct))
+        assertEquals(99, AudioPacket.seqOf(direct))
+        assertArrayEquals(payload, AudioPacket.copyPayload(direct))
+
+        val header = ByteArray(325)
+        AudioPacket.writeHeader(header, 7, 99, AudioPacket.TYPE_AUDIO_DIRECT)
+        assertEquals(0x03, header[0].toInt() and 0xFF)
+        assertTrue(AudioPacket.isDirect(header))
+        // withSenderId preserva o tipo 0x03.
+        val relayed = AudioPacket.withSenderId(direct, 3)
+        assertEquals(0x03, relayed[0].toInt() and 0xFF)
+        assertEquals(3, AudioPacket.senderIdOf(relayed))
     }
 
     @Test

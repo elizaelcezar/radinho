@@ -13,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.data.Prefs
 import app.radinho.ptt.data.RelayConfig
+import app.radinho.ptt.data.RoomBook
+import app.radinho.ptt.data.SavedRoom
 import app.radinho.ptt.protocol.Discovery
 import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.protocol.Validation
@@ -46,6 +48,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             name = prefs.name.take(Prefs.MAX_UI_NAME),
             serverUrl = RelayConfig.effectiveServer(prefs),
             tapToTalk = prefs.tapToTalk,
+            savedRooms = prefs.savedRooms,
         )
     )
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -135,7 +138,47 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(roomInput = digits) }
     }
 
-    fun randomizeRoom() = _ui.update { it.copy(roomInput = Validation.generateRoom()) }
+    /**
+     * Cria uma nova sala (código único de 6 dígitos) para [mode], salva e seleciona.
+     * O código nunca repete nenhuma sala salva/atual/canal ativo — sem duplicatas
+     * entre Automático (local/Bluetooth) e Internet.
+     */
+    fun createRoom(mode: Mode) {
+        val current = _ui.value
+        val excluded = buildSet {
+            addAll(current.savedRooms.map { it.code })
+            if (current.roomInput.isNotEmpty()) add(current.roomInput)
+            current.channel?.room?.let { add(it) }
+        }
+        val code = Validation.generateUniqueRoom(excluded)
+        val updated = RoomBook.add(current.savedRooms, SavedRoom(code, mode))
+        prefs.savedRooms = updated
+        _ui.update { it.copy(savedRooms = updated, roomInput = code, mode = mode) }
+    }
+
+    /** Seleciona uma sala salva e muda para o modo em que ela foi criada. */
+    fun selectRoom(code: String) {
+        val saved = RoomBook.find(_ui.value.savedRooms, code)
+        if (saved != null) {
+            _ui.update { it.copy(roomInput = saved.code, mode = saved.mode) }
+            return
+        }
+        if (!Validation.isValidRoom(code)) return
+        _ui.update { it.copy(roomInput = code) }
+    }
+
+    /** Salva a sala se ainda não existir; duplicatas são ignoradas (mantém o modo original). */
+    private fun rememberRoom(code: String?, mode: Mode) {
+        val room = code?.takeIf { Validation.isValidRoom(it) } ?: return
+        val existing = RoomBook.find(_ui.value.savedRooms, room)
+        if (existing != null) {
+            if (_ui.value.mode != existing.mode) _ui.update { it.copy(mode = existing.mode) }
+            return
+        }
+        val updated = RoomBook.add(_ui.value.savedRooms, SavedRoom(room, mode))
+        prefs.savedRooms = updated
+        _ui.update { it.copy(savedRooms = updated) }
+    }
 
     fun openSettings() = _ui.update { it.copy(screen = Screen.SETTINGS, serverError = null) }
 
@@ -237,9 +280,23 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         if (binder == null) bindForChannel()
     }
 
-    /** Modo Automático: código opcional (6 dígitos) + servidor habilitam o fallback Internet. */
+    /**
+     * Modo Automático: código opcional isola a sala no local (Wi-Fi/Bluetooth) e,
+     * junto com o servidor, também no fallback Internet. Se a sala salva foi criada
+     * para Internet, muda para o modo Internet e conecta por lá.
+     */
     fun startAutoChannel(code: String?) {
         val room = code?.takeIf { Validation.isValidRoom(it) }
+        if (room != null && RoomBook.modeOf(_ui.value.savedRooms, room) == Mode.INTERNET) {
+            _ui.update { it.copy(mode = Mode.INTERNET, roomInput = room) }
+            launchInternet(room)
+            return
+        }
+        rememberRoom(room, Mode.AUTO)
+        launchAuto(room)
+    }
+
+    private fun launchAuto(room: String?) {
         val serverCandidate = _ui.value.serverUrl.takeIf { it.isNotBlank() }
             ?: RelayConfig.effectiveServer(prefs)
         val url = if (room != null && serverCandidate.isNotBlank()) {
@@ -247,17 +304,29 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             null
         }
-        val effectiveRoom = if (url != null) room else null
         val name = effectiveName()
-        launchChannel { RadioService.startAuto(it, effectiveRoom, url, name) }
+        launchChannel { RadioService.startAuto(it, room, url, name) }
     }
 
+    /**
+     * Modo Internet: exige sala completa e servidor. Se a sala salva foi criada para
+     * Automático (local/Bluetooth com fallback Internet), muda para Automático.
+     */
     fun startInternetChannel() {
         val room = _ui.value.roomInput
         if (!Validation.isValidRoom(room)) {
             showEvent("Digite o código de 6 dígitos.")
             return
         }
+        if (RoomBook.modeOf(_ui.value.savedRooms, room) == Mode.AUTO) {
+            _ui.update { it.copy(mode = Mode.AUTO, roomInput = room) }
+            launchAuto(room)
+            return
+        }
+        launchInternet(room)
+    }
+
+    private fun launchInternet(room: String) {
         val url = _ui.value.serverUrl.takeIf { it.isNotBlank() } ?: RelayConfig.effectiveServer(prefs)
         if (url.isNullOrBlank()) {
             showEvent("Configure o servidor de voz para usar pela internet.")
@@ -270,6 +339,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             showEvent(checked.error ?: ServerUrl.ERROR_INVALID)
             return
         }
+        rememberRoom(room, Mode.INTERNET)
         val name = effectiveName()
         launchChannel { RadioService.startInternet(it, room, normalized, name) }
     }
@@ -364,6 +434,10 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleTalking() {
         binder?.toggleTalking()
+    }
+
+    fun setDirectTarget(peerId: Int?) {
+        binder?.setDirectTarget(peerId)
     }
 
     // ---------- Descoberta Wi-Fi ----------

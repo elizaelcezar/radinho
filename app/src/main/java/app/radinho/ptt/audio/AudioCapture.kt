@@ -7,39 +7,39 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.AudioEffect
-import android.media.audiofx.NoiseSuppressor
+import android.os.Process
 import androidx.core.content.ContextCompat
 import app.radinho.ptt.protocol.AudioPacket
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Motor de captura "quente": o AudioRecord é preparado ao entrar no canal e fica parado até o PTT.
- * O PTT só inicia/para a gravação (sem recriar o motor). Lê exatamente 320 amostras por quadro,
- * com buffer pequeno, e entrega o mesmo ShortArray reutilizado ao callback (sem alocação por quadro).
+ * O PTT só sinaliza início/parada (sem recriar o motor e sem bloquear a main).
+ * Leitura roda em thread própria de prioridade URGENT_AUDIO ("radinho-capture"), lê exatamente
+ * 320 amostras por quadro e entrega o mesmo ShortArray reutilizado ao callback (sem alocação).
+ * `stop()` apenas sinaliza: o worker sai do read atual (≤20 ms), chama rec.stop() e dorme.
  * Erros de leitura/callback param a captura e avisam via onError; a liberação acontece em IO.
  */
 class AudioCapture(private val context: Context) {
-    private val activeFlow = MutableStateFlow(false)
+    private val activeLock = ReentrantLock()
+    private val wake = activeLock.newCondition()
     private val recLock = Any()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var record: AudioRecord? = null
-    private var aec: AcousticEchoCanceler? = null
-    private var noise: NoiseSuppressor? = null
-    private var worker: Job? = null
+    private var executor: ExecutorService? = null
+    // DSP puro de voz (EQ + nivelador); processa o mesmo frame reutilizado, sem alocar por quadro.
+    private val captureDsp = VoiceCaptureDsp(AudioPacket.SAMPLE_RATE)
+    @Volatile
+    private var active = false
     @Volatile
     private var prepared = false
     @Volatile
@@ -49,31 +49,29 @@ class AudioCapture(private val context: Context) {
 
     val isPrepared: Boolean get() = prepared
 
-    fun prepare(scope: CoroutineScope): Boolean {
+    fun prepare(): Boolean {
         if (prepared) return true
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) return false
-        val rec = createRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+        // VOICE_RECOGNITION costuma entregar voz mais natural e sem o processamento agressivo
+        // de VOICE_COMMUNICATION; MIC e VOICE_COMMUNICATION ficam como fallback por aparelho.
+        val rec = createRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             ?: createRecord(MediaRecorder.AudioSource.MIC)
+            ?: createRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
             ?: return false
         synchronized(recLock) {
             record = rec
-            try {
-                if (AcousticEchoCanceler.isAvailable()) {
-                    aec = runCatching { AcousticEchoCanceler.create(rec.audioSessionId) }.getOrNull()
-                        ?.also { effect -> runCatching { effect.enabled = true } }
-                }
-                if (NoiseSuppressor.isAvailable()) {
-                    noise = runCatching { NoiseSuppressor.create(rec.audioSessionId) }.getOrNull()
-                        ?.also { effect -> runCatching { effect.enabled = true } }
-                }
-            } catch (_: Throwable) {
-                // Efeitos são opcionais; seguimos sem eles.
-            }
             prepared = true
         }
-        worker = scope.launch(Dispatchers.IO) { captureLoop(rec) }
+        val exec = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "radinho-capture").apply { isDaemon = true }
+        }
+        executor = exec
+        exec.execute {
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+            captureLoop(rec)
+        }
         return true
     }
 
@@ -86,9 +84,7 @@ class AudioCapture(private val context: Context) {
                 AudioFormat.ENCODING_PCM_16BIT,
             )
             if (minBuffer <= 0) return null
-            val frameBytes = AudioPacket.ULAW_SAMPLES * 2
-            // Buffer pequeno: 2 quadros (ou o mínimo exigido pelo aparelho).
-            val bufferBytes = maxOf(minBuffer, frameBytes * 2)
+            val bufferBytes = AudioBufferPolicy.captureBufferBytes(minBuffer)
             val built = AudioRecord.Builder()
                 .setAudioSource(source)
                 .setAudioFormat(
@@ -117,125 +113,158 @@ class AudioCapture(private val context: Context) {
         this.onError = onError
     }
 
-    /** Inicia a captura (startRecording no worker). Retorna false se o motor não foi preparado. */
+    /** Sinaliza início da captura (o worker chama startRecording). Não bloqueia. */
     fun start(): Boolean {
         if (!prepared || record == null) return false
-        activeFlow.value = true
+        activeLock.withLock {
+            if (!prepared) return false
+            if (!active) {
+                // Cada turno de fala começa com filtros/leveler zerados (sem resíduo anterior).
+                captureDsp.reset()
+                active = true
+            }
+            wake.signalAll()
+        }
         return true
     }
 
-    /** Para a captura sem liberar o AudioRecord. */
+    /**
+     * Apenas sinaliza parada. O worker sai do read atual (≤20 ms), chama rec.stop() no finally
+     * e volta a dormir — sem chamar AudioRecord.stop() na thread principal (evita jank e -3).
+     */
     fun stop() {
-        if (!activeFlow.value) return
-        activeFlow.value = false
-        // Desbloqueia um read pendente para o worker sair do laço e chamar stop().
-        synchronized(recLock) { runCatching { record?.stop() } }
+        active = false
     }
 
-    /** Libera tudo sem bloquear a thread chamadora (join/release rodam em IO). */
+    /** Libera tudo sem bloquear a thread chamadora (stop/join/release rodam em IO). */
     fun release() {
-        activeFlow.value = false
-        prepared = false
+        activeLock.withLock {
+            prepared = false
+            active = false
+            wake.signalAll()
+        }
         onFrame = null
         onError = null
         val rec: AudioRecord?
-        val effects: List<AudioEffect>
-        val w: Job?
         synchronized(recLock) {
             rec = record
             record = null
-            w = worker
-            worker = null
-            effects = listOfNotNull(aec, noise)
-            aec = null
-            noise = null
-            // Destrava um read pendente antes de liberar o recurso.
-            runCatching { rec?.stop() }
         }
-        w?.cancel()
+        val exec = executor
+        executor = null
         cleanupScope.launch {
-            if (w != null) withTimeoutOrNull(1000L) { w.join() }
-            effects.forEach { runCatching { it.release() } }
+            // Destrava um read pendente antes de aguardar a thread de captura terminar.
+            synchronized(recLock) { runCatching { rec?.stop() } }
+            if (exec != null) {
+                exec.shutdown()
+                try {
+                    if (!exec.awaitTermination(500, TimeUnit.MILLISECONDS)) {
+                        exec.shutdownNow()
+                        exec.awaitTermination(200, TimeUnit.MILLISECONDS)
+                    }
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    exec.shutdownNow()
+                }
+            }
             synchronized(recLock) { runCatching { rec?.release() } }
         }
     }
 
     private fun reportError(error: Throwable) {
-        activeFlow.value = false
+        active = false
         val callback = onError
         try {
             callback?.invoke(error)
         } catch (_: Throwable) {
-            // callback de erro nunca deve derrubar o worker
+            // callback de erro nunca deve derrubar a thread de captura
         }
     }
 
-    private suspend fun captureLoop(rec: AudioRecord) {
+    private fun captureLoop(rec: AudioRecord) {
         val frame = ShortArray(AudioPacket.ULAW_SAMPLES)
-        while (currentCoroutineContext().isActive && prepared) {
+        while (prepared) {
             // Dorme até o PTT iniciar; não há gravação nem consumo enquanto parado.
-            activeFlow.first { it || !prepared }
+            activeLock.withLock {
+                while (!active && prepared) {
+                    try {
+                        wake.await(250, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        return
+                    }
+                }
+            }
             if (!prepared) break
-            if (!activeFlow.value) continue
+            if (!active) continue
             try {
                 synchronized(recLock) {
-                    if (activeFlow.value && prepared) rec.startRecording()
+                    if (prepared && active) rec.startRecording()
                 }
             } catch (e: Throwable) {
-                activeFlow.value = false
-                reportError(e)
+                active = false
+                if (prepared) reportError(e)
                 continue
             }
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                activeFlow.value = false
-                reportError(IOException("Não foi possível iniciar a gravação"))
+                active = false
+                if (prepared) reportError(IOException("Não foi possível iniciar a gravação"))
                 continue
             }
             var readError: Throwable? = null
             try {
-                while (activeFlow.value && prepared && currentCoroutineContext().isActive) {
+                while (active && prepared) {
                     var offset = 0
-                    while (offset < frame.size && activeFlow.value && prepared) {
+                    while (offset < frame.size && active && prepared) {
                         val n = try {
                             rec.read(frame, offset, frame.size - offset)
                         } catch (e: Throwable) {
-                            readError = e
-                            activeFlow.value = false
+                            // stop()/release() podem fazer o read retornar erro; só reporta se ainda ativo.
+                            if (active && prepared) readError = e
+                            active = false
                             break
                         }
                         if (n < 0) {
-                            readError = IOException("Falha ao capturar áudio ($n)")
-                            activeFlow.value = false
+                            if (active && prepared) readError = IOException("Falha ao capturar áudio ($n)")
+                            active = false
                             break
                         }
                         if (n == 0) {
                             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                                activeFlow.value = false
+                                if (active && prepared) readError = IOException("Gravação interrompida")
+                                active = false
                             } else {
-                                delay(2)
+                                try {
+                                    Thread.sleep(2)
+                                } catch (_: InterruptedException) {
+                                    Thread.currentThread().interrupt()
+                                    active = false
+                                    break
+                                }
                             }
                             continue
                         }
                         offset += n
                     }
-                    if (offset == frame.size && activeFlow.value && prepared) {
+                    if (offset == frame.size && active && prepared) {
                         try {
+                            // Só processa quando o turno ainda está ativo; DSP in-place, sem alocar.
+                            captureDsp.process(frame)
                             onFrame?.invoke(frame)
                         } catch (e: Throwable) {
                             readError = e
-                            activeFlow.value = false
+                            active = false
                         }
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
                 readError = e
-                activeFlow.value = false
+                active = false
             } finally {
+                // stop() do AudioRecord sempre na thread de captura (nunca na main no PTT).
                 synchronized(recLock) { runCatching { rec.stop() } }
             }
-            if (readError != null) reportError(readError)
+            if (readError != null && prepared) reportError(readError)
         }
     }
 }

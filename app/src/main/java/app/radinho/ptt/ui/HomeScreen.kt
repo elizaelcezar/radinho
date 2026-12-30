@@ -10,11 +10,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,6 +86,7 @@ import app.radinho.ptt.ui.theme.Cream
 import app.radinho.ptt.ui.theme.CreamMuted
 import app.radinho.ptt.ui.theme.Mint
 import app.radinho.ptt.ui.theme.Orange
+import app.radinho.ptt.ui.theme.OrangeSoft
 import app.radinho.ptt.ui.theme.OutlineDark
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
@@ -92,7 +96,8 @@ fun HomeScreen(
     state: UiState,
     onSelectMode: (Mode) -> Unit,
     onRoomChange: (String) -> Unit,
-    onRandomRoom: () -> Unit,
+    onCreateRoom: (Mode) -> Unit,
+    onSelectRoom: (String) -> Unit,
     onEnterInternet: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWifiHost: () -> Unit,
@@ -135,15 +140,6 @@ fun HomeScreen(
         }
 
         val activeChannel = state.channel
-        if (activeChannel != null) {
-            Spacer(Modifier.height(14.dp))
-            ActiveChannelBanner(
-                channel = activeChannel,
-                onReturn = onReturnToChannel,
-                onEnd = onEndChannel,
-            )
-        }
-
         Spacer(Modifier.height(20.dp))
         Text(
             text = "Com quem você quer falar?",
@@ -210,16 +206,23 @@ fun HomeScreen(
 
         Spacer(Modifier.height(14.dp))
         AnimatedContent(
-            targetState = state.mode,
+            targetState = state.mode to (activeChannel != null),
             transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(110)) },
             label = "modePanel",
-        ) { mode ->
-            when (mode) {
+        ) { (mode, hasActiveChannel) ->
+            if (hasActiveChannel && activeChannel != null) {
+                ActiveChannelCard(
+                    channel = activeChannel,
+                    onReturn = onReturnToChannel,
+                    onEnd = onEndChannel,
+                )
+            } else when (mode) {
                 Mode.AUTO -> AutoPanel(
                     state = state,
                     onEnter = onEnterAuto,
                     onRoomChange = onRoomChange,
-                    onRandomRoom = onRandomRoom,
+                    onCreateRoom = onCreateRoom,
+                    onSelectRoom = onSelectRoom,
                     onOpenSettings = onOpenSettings,
                 )
                 Mode.WIFI -> ShortPanel(
@@ -235,28 +238,20 @@ fun HomeScreen(
                 Mode.INTERNET -> InternetPanel(
                     state = state,
                     onRoomChange = onRoomChange,
-                    onRandomRoom = onRandomRoom,
+                    onCreateRoom = onCreateRoom,
+                    onSelectRoom = onSelectRoom,
                     onEnter = onEnterInternet,
                     onOpenSettings = onOpenSettings,
                 )
             }
         }
-
-        Spacer(Modifier.height(22.dp))
-        Text(
-            text = "Sem cadastro. Sem anúncios. Sem histórico.",
-            style = MaterialTheme.typography.bodySmall,
-            color = CreamMuted.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-        )
+        Spacer(Modifier.height(20.dp))
     }
 }
 
+/** Cartão único: quando existe canal ativo, ele substitui o painel de entrada. */
 @Composable
-private fun ActiveChannelBanner(
+private fun ActiveChannelCard(
     channel: ChannelUiState,
     onReturn: () -> Unit,
     onEnd: () -> Unit,
@@ -289,11 +284,10 @@ private fun ActiveChannelBanner(
             }
             Spacer(Modifier.height(6.dp))
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = CreamMuted)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton(text = "Voltar ao canal", onClick = onReturn, modifier = Modifier.weight(1f))
-                SecondaryButton(text = "Encerrar", onClick = onEnd, modifier = Modifier.weight(1f))
-            }
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton(text = "Voltar ao canal", onClick = onReturn)
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(text = "Encerrar", onClick = onEnd)
         }
     }
 }
@@ -370,64 +364,42 @@ private fun AutoPanel(
     state: UiState,
     onEnter: (String?) -> Unit,
     onRoomChange: (String) -> Unit,
-    onRandomRoom: () -> Unit,
+    onCreateRoom: (Mode) -> Unit,
+    onSelectRoom: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var showCode by remember { mutableStateOf(false) }
-    val hasServer = state.serverUrl.isNotBlank()
-    // Só usa o fallback Internet se o campo de código estiver visível e completo.
-    val code = if (showCode && hasServer) state.roomInput.takeIf { it.length == 6 } else null
+    val complete = state.roomInput.length == 6
+    val partial = state.roomInput.isNotEmpty() && !complete
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(
-                text = "Entrar",
-                onClick = { onEnter(code) },
-                modifier = Modifier.heightIn(min = 62.dp),
+            RoomPicker(
+                state = state,
+                optional = true,
+                onRoomChange = onRoomChange,
+                onSelectRoom = onSelectRoom,
+                onDone = { if (complete) onEnter(state.roomInput) },
             )
-            if (showCode && hasServer && state.roomInput.length in 1..5) {
-                Text(
-                    text = "Código incompleto",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Orange,
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
+                    onClick = { onCreateRoom(Mode.AUTO) },
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryButton(
+                    text = if (complete) "Entrar na sala" else "Entrar",
+                    onClick = { onEnter(state.roomInput.takeIf { complete }) },
+                    enabled = !partial,
+                    modifier = Modifier.weight(1.2f),
                 )
             }
-            if (state.serverUrl.isNotBlank()) {
-                TextButton(
-                    onClick = { showCode = !showCode },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = if (showCode) "Ocultar código" else "Código para internet",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CreamMuted,
-                    )
-                }
-                AnimatedVisibility(visible = showCode) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CodeInput(
-                            value = state.roomInput,
-                            onValueChange = onRoomChange,
-                            onDone = { onEnter(state.roomInput.takeIf { it.length == 6 }) },
-                        )
-                        // (onDone só existe quando o campo está visível)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                onClick = onRandomRoom,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = "Sortear",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Orange,
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
+            if (state.roomInput.isEmpty()) {
+                Text(
+                    text = "Sem código: entra na sala aberta do Automático.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted,
+                )
+            }
+            if (state.serverUrl.isBlank()) {
                 TextButton(
                     onClick = onOpenSettings,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
@@ -466,7 +438,8 @@ private fun ShortPanel(
 private fun InternetPanel(
     state: UiState,
     onRoomChange: (String) -> Unit,
-    onRandomRoom: () -> Unit,
+    onCreateRoom: (Mode) -> Unit,
+    onSelectRoom: (String) -> Unit,
     onEnter: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -483,32 +456,106 @@ private fun InternetPanel(
         }
         return
     }
+    val complete = state.roomInput.length == 6
     PanelCard {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "Código de 6 dígitos",
-                style = MaterialTheme.typography.labelMedium,
-                color = CreamMuted,
-            )
-            CodeInput(
-                value = state.roomInput,
-                onValueChange = onRoomChange,
-                onDone = onEnter,
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RoomPicker(
+                state = state,
+                optional = false,
+                onRoomChange = onRoomChange,
+                onSelectRoom = onSelectRoom,
+                onDone = { if (complete) onEnter() },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton(
-                    text = "Sortear",
-                    onClick = onRandomRoom,
+                    text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
+                    onClick = { onCreateRoom(Mode.INTERNET) },
                     modifier = Modifier.weight(1f),
                 )
                 PrimaryButton(
-                    text = "Entrar",
+                    text = if (complete) "Entrar na sala" else "Entrar",
                     onClick = onEnter,
-                    enabled = state.roomInput.length == 6,
+                    enabled = complete,
                     modifier = Modifier.weight(1.2f),
                 )
             }
             ServerLine(state.serverUrl)
+        }
+    }
+}
+
+/**
+ * Campo de sala + lista de salas criadas. Fica visível para deixar evidente que dá para
+ * digitar um código de 6 dígitos, escolher uma sala já criada ou criar outra.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoomPicker(
+    state: UiState,
+    optional: Boolean,
+    onRoomChange: (String) -> Unit,
+    onSelectRoom: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    val complete = state.roomInput.length == 6
+    Text(
+        text = if (optional) "Sala (opcional)" else "Sala",
+        style = MaterialTheme.typography.titleMedium,
+        color = Cream,
+    )
+    Text(
+        text = if (optional) {
+            "Digite o código, escolha uma sala criada ou crie outra."
+        } else {
+            "Digite o código de 6 dígitos ou crie uma sala."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = CreamMuted,
+    )
+    CodeInput(
+        value = state.roomInput,
+        onValueChange = onRoomChange,
+        onDone = onDone,
+    )
+    if (state.roomInput.isNotEmpty() && !complete) {
+        Text(
+            text = "Código incompleto",
+            style = MaterialTheme.typography.bodySmall,
+            color = Orange,
+        )
+    }
+    if (state.savedRooms.isNotEmpty()) {
+        Text(
+            text = "Minhas salas",
+            style = MaterialTheme.typography.labelMedium,
+            color = CreamMuted,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            state.savedRooms.asReversed().forEach { room ->
+                val selected = room.code == state.roomInput
+                Surface(
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onSelectRoom(room.code) }
+                        .semantics {
+                            contentDescription = "Sala ${room.code}, modo ${room.mode.title}"
+                        },
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) OrangeSoft else Surface1,
+                    border = BorderStroke(1.dp, if (selected) Orange else OutlineDark),
+                ) {
+                    Text(
+                        text = room.chipLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (selected) Orange else Cream,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
         }
     }
 }

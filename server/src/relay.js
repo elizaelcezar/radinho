@@ -7,7 +7,7 @@ import { STATUS_CODES } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -28,6 +28,7 @@ const MAX_CLIENTS_PER_ROOM = 8;
 const MAX_PAYLOAD_BYTES = 4096;
 const AUDIO_PACKET_BYTES = 325;
 const AUDIO_TYPE_BYTE = 0x01;
+const AUDIO_DIRECT_TYPE_BYTE = 0x03;
 const MAX_NAME_LENGTH = 24;
 const DEFAULT_NAME = 'Convidado';
 const ROOM_RE = /^[0-9]{6}$/;
@@ -137,6 +138,7 @@ export function createRelayServer(options = {}) {
     connectionsTotal: 0,
     hellosAccepted: 0,
     audioFramesAccepted: 0,
+    audioDirectFramesAccepted: 0,
     audioBusyDrops: 0,
     audioBackpressureSkips: 0,
     errorsSent: 0,
@@ -491,6 +493,8 @@ export function createRelayServer(options = {}) {
       room: null,
       id: 0,
       name: '',
+      // Destino de áudio direto (tipo 0x03); null = falar para a sala toda.
+      dmTarget: null,
       helloTimer: null,
       lastBusyAt: -Infinity,
       textBucket: makeBucket(TEXT_RATE, now),
@@ -612,7 +616,36 @@ export function createRelayServer(options = {}) {
       sendJsonTo(conn, { t: 'pong', v: 1 });
       return;
     }
+    if (msg.t === 'dm') {
+      handleDirectTarget(conn, msg);
+      return;
+    }
     // hello repetido e mensagens desconhecidas são ignorados.
+  }
+
+  function handleDirectTarget(conn, msg) {
+    // Fail-closed: qualquer comando inválido limpa o destino (volta a exigir novo dm).
+    if (msg.v !== 1 || !Number.isInteger(msg.to) || msg.to < 0 || msg.to > 65535) {
+      conn.dmTarget = null;
+      return;
+    }
+    if (msg.to === 0) {
+      conn.dmTarget = null;
+      return;
+    }
+    const room = conn.room;
+    if (!room || msg.to === conn.id) {
+      conn.dmTarget = null;
+      return;
+    }
+    let target = null;
+    for (const c of room.clients.values()) {
+      if (c.id === msg.to) {
+        target = c;
+        break;
+      }
+    }
+    conn.dmTarget = target ? target.id : null;
   }
 
   function sanitizeName(input) {
@@ -702,12 +735,32 @@ export function createRelayServer(options = {}) {
       fail(conn, 'bad_hello', 'Envie hello antes de qualquer áudio');
       return;
     }
-    if (data.length !== AUDIO_PACKET_BYTES || data[0] !== AUDIO_TYPE_BYTE) {
-      fail(conn, 'bad_audio', 'Pacote de áudio inválido (esperado 325 bytes, tipo 0x01)');
+    if (
+      data.length !== AUDIO_PACKET_BYTES ||
+      (data[0] !== AUDIO_TYPE_BYTE && data[0] !== AUDIO_DIRECT_TYPE_BYTE)
+    ) {
+      fail(conn, 'bad_audio', 'Pacote de áudio inválido (esperado 325 bytes, tipo 0x01 ou 0x03)');
       return;
     }
 
     const room = conn.room;
+    const direct = data[0] === AUDIO_DIRECT_TYPE_BYTE;
+    let directTarget = null;
+    if (direct) {
+      // Áudio direto só vai para o destino escolhido; se ele saiu/é inválido, descarta.
+      // Nunca há fallback para broadcast (privacidade fail-closed).
+      if (conn.dmTarget === null) return;
+      for (const c of room.clients.values()) {
+        if (c.id === conn.dmTarget && c !== conn) {
+          directTarget = c;
+          break;
+        }
+      }
+      if (directTarget === null) {
+        conn.dmTarget = null;
+        return;
+      }
+    }
     let floor = room.floor;
     if (floor !== null && now - floor.lastAt > floorMs) {
       floor = null;
@@ -734,26 +787,34 @@ export function createRelayServer(options = {}) {
     const packet = Buffer.allocUnsafe(AUDIO_PACKET_BYTES);
     data.copy(packet);
     packet.writeUInt16BE(conn.id, 1);
-    counters.audioFramesAccepted += 1;
-    relayAudio(room, conn, packet);
+    if (direct) {
+      counters.audioDirectFramesAccepted += 1;
+      relayAudioTo(directTarget, packet);
+    } else {
+      counters.audioFramesAccepted += 1;
+      relayAudio(room, conn, packet);
+    }
+  }
+
+  function relayAudioTo(target, packet) {
+    if (!target) return;
+    const ws = target.ws;
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > audioBackpressureBytes) {
+      counters.audioBackpressureSkips += 1;
+      return;
+    }
+    try {
+      ws.send(packet, { binary: true });
+    } catch {
+      counters.socketErrors += 1;
+    }
   }
 
   function relayAudio(room, sender, packet) {
     for (const c of room.clients.values()) {
       if (c === sender) continue; // nunca ecoa ao remetente
-      const ws = c.ws;
-      if (ws.readyState !== WebSocket.OPEN) continue;
-      // Backpressure: pula o quadro para quem está com o socket acumulado,
-      // em vez de enfileirar áudio atrasado.
-      if (ws.bufferedAmount > audioBackpressureBytes) {
-        counters.audioBackpressureSkips += 1;
-        continue;
-      }
-      try {
-        ws.send(packet, { binary: true });
-      } catch {
-        counters.socketErrors += 1;
-      }
+      relayAudioTo(c, packet);
     }
   }
 
@@ -768,6 +829,7 @@ export function createRelayServer(options = {}) {
     const room = conn.room;
     conn.joined = false;
     conn.room = null;
+    conn.dmTarget = null;
     room.clients.delete(conn.ws);
     if (room.clients.size === 0) {
       rooms.delete(room.code);
@@ -775,6 +837,10 @@ export function createRelayServer(options = {}) {
     }
     if (room.floor && room.floor.senderId === conn.id) {
       room.floor = null;
+    }
+    // Quem falava em privado para este participante precisa escolher outro destino.
+    for (const c of room.clients.values()) {
+      if (c.dmTarget === conn.id) c.dmTarget = null;
     }
     broadcastPresence(room);
   }

@@ -6,6 +6,8 @@ data class PeerInfo(val id: Int, val name: String)
 /** Mensagens cliente → hub/servidor. */
 sealed interface ClientMessage {
     data class Hello(val v: Int, val id: Int?, val name: String, val room: String?) : ClientMessage
+    /** Define o destinatário do áudio direto (0 limpa e volta a falar para a sala). */
+    data class DirectTarget(val v: Int, val to: Int) : ClientMessage
     data object Ping : ClientMessage
     data object Unknown : ClientMessage
 }
@@ -38,6 +40,10 @@ object Messages {
     }
 
     fun ping(): String = "{\"t\":\"ping\"}"
+
+    /** Comando de áudio direto: [to] é o id do participante ou null/0 para falar com todos. */
+    fun directTarget(to: Int?, v: Int = VERSION): String =
+        "{\"t\":\"dm\",\"v\":$v,\"to\":${to ?: 0}}"
 
     fun welcome(id: Int, room: String? = null, v: Int = VERSION): String {
         val map = linkedMapOf<String, Any?>("t" to "welcome", "v" to v, "id" to id)
@@ -72,6 +78,13 @@ object Messages {
                 val name = Validation.sanitizeName(root["name"] as? String, Validation.MAX_NAME_LENGTH)
                 val room = (root["room"] as? String)?.takeIf { Validation.isValidRoom(it) }
                 ClientMessage.Hello(v, id, name, room)
+            }
+            "dm" -> {
+                val v = Validation.parseIntExact(root["v"]) ?: return null
+                if (v != VERSION) return null
+                val to = Validation.parseIntExact(root["to"]) ?: return null
+                if (to !in 0..Validation.MAX_ID) return null
+                ClientMessage.DirectTarget(v, to)
             }
             "ping" -> ClientMessage.Ping
             else -> ClientMessage.Unknown

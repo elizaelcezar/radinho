@@ -38,6 +38,21 @@ object Validation {
     fun generateRoom(random: Random = Random.Default): String =
         (0 until 6).joinToString("") { random.nextInt(10).toString() }
 
+    /** Sorteia um código de 6 dígitos que ainda não esteja em [existing] (salas salvas/atual). */
+    fun generateUniqueRoom(existing: Collection<String>, random: Random = Random.Default): String {
+        val used = existing.toSet()
+        repeat(128) {
+            val candidate = generateRoom(random)
+            if (candidate !in used) return candidate
+        }
+        // Fallback determinístico para Random degenerado: varre 000000..999999.
+        for (i in 0 until 1_000_000) {
+            val candidate = i.toString().padStart(6, '0')
+            if (candidate !in used) return candidate
+        }
+        return generateRoom(random)
+    }
+
     fun isValidId(id: Int?): Boolean = id != null && id in 1..MAX_ID
 
     fun newClientId(random: Random = Random.Default): Int = random.nextInt(1, MAX_ID + 1)

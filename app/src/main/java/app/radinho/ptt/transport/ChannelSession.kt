@@ -90,6 +90,8 @@ class ChannelSession(
     private var playbackWarningShown = false
     @Volatile
     private var playbackMuted = false
+    @Volatile
+    private var directTargetId: Int? = null
 
     // Pool de buffers para o caminho de captura não alocar por quadro.
     private val freeBuffers = Channel<ByteArray>(BUFFER_POOL)
@@ -97,13 +99,13 @@ class ChannelSession(
 
     fun start() {
         val playerInstance = AudioPlayer()
-        playerReady = playerInstance.prepare(scope)
+        playerReady = playerInstance.prepare()
         // Aplica o mute desejado mesmo que tenha sido definido antes de a sessão iniciar.
         playerInstance.setMuted(playbackMuted)
         player = playerInstance
 
         val captureInstance = AudioCapture(appContext)
-        micReady = captureInstance.prepare(scope)
+        micReady = captureInstance.prepare()
         captureInstance.setCallbacks(
             onFrame = { pcm -> onPcmFrame(pcm) },
             onError = { error -> onCaptureError(error) },
@@ -121,6 +123,27 @@ class ChannelSession(
 
     fun toggleTalking() {
         if (_state.value.transmitting) stopTalking() else startTalking()
+    }
+
+    /**
+     * Define o participante que receberá o áudio privado (null = falar com a sala toda).
+     * Só aceita alguém presente na sala; destino inválido limpa a seleção.
+     */
+    fun setDirectTarget(peerId: Int?) {
+        if (closed || ended.get()) return
+        val st = _state.value
+        val candidate = peerId?.takeIf { id ->
+            id != 0 && id != st.myId && st.peers.any { it.id == id }
+        }
+        if (candidate == directTargetId && candidate == st.directTargetId) return
+        if (st.transmitting) stopTalking()
+        directTargetId = candidate
+        update { it.copy(directTargetId = candidate) }
+        // Avisa o relay/hub; ele valida o destino e descarta áudio direto se ele sumir.
+        val payload = Messages.directTarget(candidate).toByteArray(Charsets.UTF_8)
+        scope.launch(Dispatchers.IO) {
+            runCatching { transport?.send(payload) }
+        }
     }
 
     /** Mudo/restaura a reprodução (perda de foco de áudio). Vale também para antes de start(). */
@@ -158,7 +181,8 @@ class ChannelSession(
         G711.encode(pcm, 0, buffer, AudioPacket.HEADER_SIZE, AudioPacket.ULAW_SAMPLES)
         val frameSeq = seq
         seq = (seq + 1) and 0xFFFF
-        AudioPacket.writeHeader(buffer, myId, frameSeq)
+        val packetType = if (directTargetId != null) AudioPacket.TYPE_AUDIO_DIRECT else AudioPacket.TYPE_AUDIO
+        AudioPacket.writeHeader(buffer, myId, frameSeq, packetType)
         if (!sendQueue.trySend(buffer).isSuccess) {
             val oldest = sendQueue.tryReceive().getOrNull()
             if (oldest != null) freeBuffers.trySend(oldest)
@@ -229,10 +253,13 @@ class ChannelSession(
                             reconnecting = true,
                             transmitting = false,
                             receiving = false,
+                            receivingDirect = false,
                             remoteSpeakerId = null,
+                            directTargetId = null,
                             peers = emptyList(),
                         )
                     }
+                    directTargetId = null
                 }
                 val currentTransport = transportFactory()
                 transport = currentTransport
@@ -264,10 +291,13 @@ class ChannelSession(
                                 reconnecting = true,
                                 peers = emptyList(),
                                 receiving = false,
+                                receivingDirect = false,
                                 remoteSpeakerId = null,
+                                directTargetId = null,
                                 transmitting = false,
                             )
                         }
+                        directTargetId = null
                     }
                     is JoinOutcome.Fatal -> {
                         if (!closed) endWith(outcome.message)
@@ -289,10 +319,13 @@ class ChannelSession(
                                 reconnecting = true,
                                 peers = emptyList(),
                                 receiving = false,
+                                receivingDirect = false,
                                 remoteSpeakerId = null,
+                                directTargetId = null,
                                 transmitting = false,
                             )
                         }
+                        directTargetId = null
                     }
                 }
                 if (closed) return
@@ -395,6 +428,8 @@ class ChannelSession(
         val normalized = if (hasSelf) peers else peers + PeerInfo(myId, config.name)
         val others = normalized.count { it.id != myId }
         val phase = if (others > 0) ChannelPhase.ACTIVE else ChannelPhase.WAITING
+        val targetStillHere = directTargetId?.let { id -> normalized.any { it.id == id } } == true
+        if (!targetStillHere) directTargetId = null
         update { current ->
             val speakerStillHere = current.remoteSpeakerId?.let { id -> normalized.any { it.id == id } } == true
             current.copy(
@@ -402,7 +437,9 @@ class ChannelSession(
                 phase = phase,
                 reconnecting = false,
                 receiving = if (speakerStillHere) current.receiving else false,
+                receivingDirect = if (speakerStillHere) current.receivingDirect else false,
                 remoteSpeakerId = if (speakerStillHere) current.remoteSpeakerId else null,
+                directTargetId = if (targetStillHere) directTargetId else null,
             )
         }
     }
@@ -410,10 +447,11 @@ class ChannelSession(
     private fun onRemoteAudio(packet: ByteArray) {
         val senderId = AudioPacket.senderIdOf(packet)
         if (senderId == 0 || senderId == myId) return // semi-duplex: nunca toca o próprio áudio
+        val direct = AudioPacket.isDirect(packet)
         val nowMs = clock()
         lastRemoteAt = nowMs
         val st = _state.value
-        val newTalk = !st.receiving || st.remoteSpeakerId != senderId
+        val newTalk = !st.receiving || st.remoteSpeakerId != senderId || st.receivingDirect != direct
         if (newTalk) {
             // Primeiro quadro do turno: limpa resíduo e já coloca o quadro para tocar.
             player?.onNewTalk()
@@ -429,6 +467,7 @@ class ChannelSession(
             update {
                 it.copy(
                     receiving = true,
+                    receivingDirect = direct,
                     remoteSpeakerId = senderId,
                     transmitting = false,
                 )
@@ -452,7 +491,7 @@ class ChannelSession(
             if (closed) break
             val st = _state.value
             if (st.receiving && clock() - lastRemoteAt > Messages.FLOOR_TIMEOUT_MS) {
-                update { it.copy(receiving = false, remoteSpeakerId = null) }
+                update { it.copy(receiving = false, receivingDirect = false, remoteSpeakerId = null) }
             }
         }
     }

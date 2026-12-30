@@ -344,7 +344,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.0.0');
+  assert.equal(pkg.version, '1.1.0');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -372,7 +372,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.0.0',
+    version: '1.1.0',
     rooms: 0,
     clients: 0,
   });
@@ -381,7 +381,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.0.0');
+  assert.equal(root.json.version, '1.1.0');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -525,7 +525,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.0.0',
+    version: '1.1.0',
     rooms: 1,
     clients: 1,
   });
@@ -662,6 +662,147 @@ test('isolamento: salas diferentes não compartilham presença, áudio nem floor
     b.jsonMessages().filter((m) => m && m.t === 'busy').length,
     1,
   );
+});
+
+test('áudio direto: dm envia 0x03 só ao destino; dm 0 volta ao broadcast', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  const c = await ctx.connect();
+  await helloOk(a, '313131', 1, 'Ana');
+  await helloOk(b, '313131', 2, 'Bia');
+  await helloOk(c, '313131', 3, 'Caio');
+  const peers = [
+    { id: 1, name: 'Ana' },
+    { id: 2, name: 'Bia' },
+    { id: 3, name: 'Caio' },
+  ];
+  await waitPresence(a, peers, 3);
+  await waitPresence(b, peers, 2);
+  await waitPresence(c, peers, 1);
+
+  const before = ctx.relay.stats();
+  await a.sendJson({ t: 'dm', v: 1, to: 2 });
+  const pDirect = makeAudioPacket({ senderId: 999, seq: 11, type: 0x03 });
+  await a.sendBinary(pDirect);
+  const [gotB] = await b.waitBinaryCount(1, 'B recebe áudio direto');
+  assert.equal(gotB.data.length, 325);
+  assert.equal(gotB.data[0], 0x03);
+  assert.equal(gotB.data.readUInt16BE(1), 1);
+  assert.deepEqual(gotB.data, expectedRelayed(pDirect, 1));
+
+  await delay(100);
+  assert.equal(a.binaryMessages().length, 0, 'sem eco para A');
+  assert.equal(c.binaryMessages().length, 0, 'C não pode receber áudio privado');
+  const after = ctx.relay.stats();
+  assert.equal(after.audioDirectFramesAccepted, before.audioDirectFramesAccepted + 1);
+  assert.equal(after.audioFramesAccepted, before.audioFramesAccepted);
+
+  // dm 0 limpa o destino: o próximo quadro 0x01 é broadcast normal.
+  await a.sendJson({ t: 'dm', v: 1, to: 0 });
+  const pBroadcast = makeAudioPacket({ senderId: 999, seq: 12, type: 0x01 });
+  await a.sendBinary(pBroadcast);
+  const gotBList = await b.waitBinaryCount(2, 'B recebe broadcast');
+  const gotB2 = gotBList[1];
+  const [gotC] = await c.waitBinaryCount(1, 'C recebe broadcast');
+  assert.equal(gotB2.data[0], 0x01);
+  assert.equal(gotC.data[0], 0x01);
+  assert.deepEqual(gotB2.data, expectedRelayed(pBroadcast, 1));
+  assert.deepEqual(gotC.data, expectedRelayed(pBroadcast, 1));
+});
+
+test('áudio direto fail-closed: sem dm ou dm inválido/inexistente/self descarta 0x03', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  const c = await ctx.connect();
+  await helloOk(a, '323232', 1, 'Ana');
+  await helloOk(b, '323232', 2, 'Bia');
+  await helloOk(c, '323232', 3, 'Caio');
+  const peers = [
+    { id: 1, name: 'Ana' },
+    { id: 2, name: 'Bia' },
+    { id: 3, name: 'Caio' },
+  ];
+  await waitPresence(a, peers, 3);
+  await waitPresence(b, peers, 2);
+  await waitPresence(c, peers, 1);
+
+  const before = ctx.relay.stats();
+  // Sem dm definido.
+  await a.sendBinary(makeAudioPacket({ seq: 1, type: 0x03 }));
+  const invalidDms = [
+    { t: 'dm', v: 2, to: 2 },
+    { t: 'dm', v: 1, to: -1 },
+    { t: 'dm', v: 1, to: 70000 },
+    { t: 'dm', v: 1, to: 1 },
+    { t: 'dm', v: 1, to: 999 },
+    { t: 'dm', v: 1, to: '2' },
+  ];
+  for (const [i, dm] of invalidDms.entries()) {
+    await a.sendJson(dm);
+    await a.sendBinary(makeAudioPacket({ seq: 10 + i, type: 0x03 }));
+  }
+  await delay(150);
+  assert.equal(a.binaryMessages().length, 0);
+  assert.equal(b.binaryMessages().length, 0);
+  assert.equal(c.binaryMessages().length, 0);
+  assert.equal(ctx.relay.stats().audioDirectFramesAccepted, before.audioDirectFramesAccepted);
+  assert.equal(ctx.relay.stats().audioFramesAccepted, before.audioFramesAccepted);
+
+  // Novo dm válido volta a funcionar (não ficou preso ao último inválido).
+  await a.sendJson({ t: 'dm', v: 1, to: 3 });
+  const p = makeAudioPacket({ seq: 99, type: 0x03 });
+  await a.sendBinary(p);
+  const [gotC] = await c.waitBinaryCount(1, 'C recebe após dm válido');
+  assert.deepEqual(gotC.data, expectedRelayed(p, 1));
+  await delay(80);
+  assert.equal(b.binaryMessages().length, 0, 'B não recebe dm de C');
+});
+
+test('áudio direto: dm não cruza sala, some quando destino sai e aceita novo destino', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  const c = await ctx.connect();
+  const d = await ctx.connect();
+  await helloOk(a, '333333', 1, 'Ana');
+  await helloOk(b, '333333', 2, 'Bia');
+  await helloOk(c, '333333', 3, 'Caio');
+  await helloOk(d, '343434', 4, 'Dora');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }, { id: 3, name: 'Caio' }], 3);
+  await waitPresence(b, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }, { id: 3, name: 'Caio' }], 2);
+  await waitPresence(c, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }, { id: 3, name: 'Caio' }], 1);
+  await waitPresence(d, [{ id: 4, name: 'Dora' }], 1);
+
+  // Destino de outra sala é inválido: 0x03 é descartado, nunca vira broadcast para B/C.
+  await a.sendJson({ t: 'dm', v: 1, to: 4 });
+  await a.sendBinary(makeAudioPacket({ seq: 1, type: 0x03 }));
+  await delay(120);
+  assert.equal(b.binaryMessages().length, 0);
+  assert.equal(c.binaryMessages().length, 0);
+  assert.equal(d.binaryMessages().length, 0);
+
+  // Destino válido B; depois B sai, dm é limpo e 0x03 seguinte é descartado.
+  await a.sendJson({ t: 'dm', v: 1, to: 2 });
+  const pOk = makeAudioPacket({ seq: 2, type: 0x03 });
+  await a.sendBinary(pOk);
+  const [gotB] = await b.waitBinaryCount(1, 'B recebe dm');
+  assert.deepEqual(gotB.data, expectedRelayed(pOk, 1));
+  await b.close();
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 3, name: 'Caio' }], 4);
+
+  const countC = c.binaryMessages().length;
+  await a.sendBinary(makeAudioPacket({ seq: 3, type: 0x03 }));
+  await delay(120);
+  assert.equal(c.binaryMessages().length, countC, 'após B sair, 0x03 não pode cair em C');
+
+  // Novo dm para C volta a funcionar.
+  await a.sendJson({ t: 'dm', v: 1, to: 3 });
+  const pC = makeAudioPacket({ seq: 4, type: 0x03 });
+  await a.sendBinary(pC);
+  const gotC = await c.waitBinaryCount(countC + 1, 'C recebe novo dm');
+  assert.deepEqual(gotC[gotC.length - 1].data, expectedRelayed(pC, 1));
 });
 
 test('sala cheia: 8 participantes; o 9º recebe room_full (1008) e não entra', async (t) => {

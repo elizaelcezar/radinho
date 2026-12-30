@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.0.0
+# Testes e QA — Radinho 1.1.0
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -8,10 +8,10 @@ depende de aparelhos físicos.
 
 | Frente | Resultado |
 | --- | --- |
-| Servidor relay (`server/`) | **36/36 testes** de integração passando; `npm audit --omit=dev` sem vulnerabilidades; QA independente aprovado com ressalvas operacionais |
-| App Android — testes JVM | **67/67 testes** passando (`testDebugUnitTest`) |
-| App Android — lint | **0 erros**, 20 avisos benignos |
-| App Android — build release | `BUILD SUCCESSFUL`; APK assinado v2 (`CN=Radinho`), 11.790.679 bytes (~11,2 MB) |
+| Servidor relay (`server/`) | **39/39 testes** de integração passando (inclui `dm`/`0x03` e isolamento de salas); `npm audit --omit=dev` sem vulnerabilidades; 1.0.0 aprovado com ressalvas operacionais |
+| App Android — testes JVM | **86/86 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas e modo salvo |
+| App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.1.0 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -41,8 +41,7 @@ node --check src/relay.js src/index.js test/relay.test.js
 
 Resultados:
 
-- `npm test`: **36 testes, 36 pass, 0 fail** (execuções repetidas estáveis,
-  ~4,5 s).
+- `npm test` (1.1.0): **39 testes, 39 pass, 0 fail** (~5,8 s).
 - `npm audit --omit=dev`: **0 vulnerabilidades** (1 dependência de produção:
   `ws@8.23.4`).
 - Build de produção simulado: cópia de `package.json`, `package-lock.json` e
@@ -86,7 +85,17 @@ Resultados:
 - **6 novos testes** (total 36) cobrindo `Origin`, validação dos limites,
   `maxConnections`, `maxPendingHellos`, `maxRooms` e nomes Unicode.
 
-### 3.3 Ressalvas operacionais do servidor
+### 3.3 Atualização 1.1.0 — áudio direto e salas
+
+- Novos testes de integração (total 39): `dm` com `0x03` só ao destino e sem
+  eco, `dm 0` voltando ao broadcast, fail-closed para `dm` ausente/inválido/
+  inexistente/self/versão errada, `dm` não cruza sala, destino que sai limpa o
+  alvo e novo `dm` funciona, contadores `audioFramesAccepted` ×
+  `audioDirectFramesAccepted`, metadados versão `1.1.0` e isolamento entre
+  salas.
+- `npm audit --omit=dev`: 0 vulnerabilidades.
+
+### 3.4 Ressalvas operacionais do servidor
 
 - Exige Rate Limiting/WAF no hostname público (Cloudflare) e nunca expor a
   porta 8080; os limites do processo são a última barreira, não substituem
@@ -109,30 +118,32 @@ cd /workspace/radinho
   -Pandroid.aapt2FromMavenOverride=/workspace/tools/aapt2
 ```
 
-Resultado (build limpo independente + build final após B1–B3): **`BUILD SUCCESSFUL`**,
-**67 testes, 0 falhas, 0 erros, 0 ignorados**.
+Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
+**86 testes, 0 falhas, 0 erros, 0 ignorados**.
 
 | Classe de teste | Testes | Cobertura principal |
 | --- | ---: | --- |
 | `G711Test` | 5 | µ-law: valores conhecidos, round-trip, SNR |
-| `AudioPacketTest` | 9 | pacote 325 B, cabeçalho BE, `withSenderId`, rejeições |
-| `ProtocolTest` | 15 | JSON, hello/presence/error, nome/sala/id, URL/TLS, descoberta, IP:porta |
-| `LocalHubTest` | 9 | hello/welcome/presence, colisão de id, relay sem eco, floor 350 ms/busy 250 ms, lotação, streaming, peer lento/backpressure, pipe real |
+| `AudioPacketTest` | 10 | pacote 325 B, cabeçalho BE, `0x01`/`0x03`, `withSenderId`, rejeições |
+| `ProtocolTest` | 18 | JSON, hello/presence/error, nome/sala/id, URL/TLS, descoberta, IP:porta, `dm`, sala única |
+| `LocalHubTest` | 12 | hello/welcome/presence, colisão de id, relay sem eco, floor 350 ms/busy 250 ms, lotação, streaming, peer lento/backpressure, pipe real, `bad_room`, áudio direto/fail-closed/saída do destino |
+| `VoiceDspTest` | 7 | EQ de captura/reprodução, leveler/limitador, silêncio/ruído, invariantes de quadro |
+| `RoomBookTest` | 4 | migração legada, código+modo, sem duplicatas (preserva modo original), limite de 8 |
 | `PlaybackQueueTest` | 3 | primeiro quadro imediato, limite ~120 ms, descarte do mais antigo |
 | `ServicePolicyTest` | 7 | notificação/banner, minimizar x encerrar, backoff, foco de áudio |
 | `RealtimeTransportTest` | 7 | timeout real com `ServerSocket` (hub e cliente), framing, fechamento, roster autenticado com tag |
-| `AutoPolicyTest` | 12 | prioridade Wi‑Fi > BT > Internet, host por `node`, ordem de nome BT, backoff, textos e anúncio `auto`/`node`, legendas de alcance, seleção host × cliente, guarda de tentativa BT, backoff de host, modo inicial AUTO |
+| `AutoPolicyTest` | 13 | prioridade Wi‑Fi > BT > Internet, host por `node`, ordem de nome BT, backoff, textos e anúncio `auto`/`node`, legendas de alcance, seleção host × cliente, guarda de tentativa BT, backoff de host, modo inicial AUTO |
 
-- **Lint:** 0 erros; 20 warnings (dependências mais novas, `UseKtx`,
+- **Lint:** 0 erros; 19 warnings (dependências mais novas, `UseKtx`,
   `UnusedResources`, `InlinedApi` de FGS, `DataExtractionRules`,
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
-- **APK:** `app/build/outputs/apk/release/app-release.apk` —
-  **11.790.679 bytes**, SHA-256
-  `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566`
-  (build final com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
+- **APK 1.1.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
+  `/workspace/Radinho-1.1.0.apk`) — **11.806.111 bytes**, SHA-256
+  `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`
+  (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 1, versionName 1.0.0, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 2, versionName 1.1.0, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -215,6 +226,40 @@ veredito **aprovado com ressalvas**, com estes achados:
   zero-config quando o operador define a URL pública (vazio neste APK).
 - Testes: `AutoPolicyTest` (12) + ampliações em `ProtocolTest`,
   `ServicePolicyTest` e `RealtimeTransportTest` (7).
+
+### 4.4 Atualização 1.1.0 — áudio direto, salas múltiplas/protegidas, DSP e UI
+
+- **Áudio direto (`0x03` + `dm`) no app:** chips de participantes selecionáveis
+  na tela do canal, chip **Todos** para limpar, status de envio/recebimento
+  privado, `setDirectTarget` propagado até `ChannelSession`, destino limpo ao
+  sair/reconectar. Hub local e relay entregam `0x03` só ao destino e aplicam
+  fail-closed; testes em `AudioPacketTest`, `ProtocolTest`, `LocalHubTest` e
+  `server/test/relay.test.js`.
+- **Salas isoladas e múltiplas salas:** `Prefs.savedRooms` virou
+  `List<SavedRoom>` (código + modo de criação), persistido até 8 salas; campos
+  visíveis de código, chips **Minhas salas** com modo, botões **Criar sala** /
+  **Criar outra**. `Validation.generateUniqueRoom` + `RoomBook.add` garantem que
+  não há códigos duplicados entre Automático (local/Bluetooth) e Internet;
+  `RoomBookTest` cobre migração legada, serialização, deduplicação e limite.
+  `selectRoom`/`startAutoChannel`/`startInternetChannel` redirecionam para o
+  modo de criação da sala (sala AUTO abre no Automático; sala INTERNET abre no
+  modo Internet), e a sala selecionada/entrada não é duplicada.
+- **Isolamento local:** `room` propagado ao `LocalHub`, ao anúncio/descoberta
+  Wi-Fi e ao `hello` do Automático; hub recusa `bad_room`; testes em
+  `ProtocolTest`, `AutoPolicyTest` e `LocalHubTest`.
+- **DSP de voz:** `VoiceDsp` com HPF/EQ de captura, EQ de reprodução e
+  leveler/soft-limiter; captura em `VOICE_RECOGNITION` com fallbacks e
+  `AudioBufferPolicy`; `VoiceDspTest` (7 testes) cobre resposta em frequência,
+  ganho, limitador, silêncio/ruído e invariantes de quadro. Efeitos de
+  plataforma (AEC/NoiseSuppressor) removidos para evitar timbre abafado.
+- **UI:** card único de canal ativo substitui o painel de entrada; Configurações
+  condensadas; textos de marketing removidos do app/README.
+- **Validação:** `./gradlew clean testDebugUnitTest lintDebug assembleRelease`
+  `BUILD SUCCESSFUL` (86 testes, 0 falhas, lint 0 erros); `npm test` 39/39;
+  `git diff --check` limpo. Revisão independente por subagente ficou indisponível
+  nesta rodada por limite de saldo do provedor; revisão estática e testes
+  automatizados foram executados pelo orquestrador. Testes em aparelho físico
+  continuam pendentes (seção 8).
 
 ## 5. Revisão de segurança e UX (1ª rodada)
 
@@ -334,24 +379,44 @@ configurada em Configurações).
    após “Trocando para Bluetooth…”, conversar. Testar também abrir o app com
    Bluetooth desligado e ativar depois. Anotar aparelhos com nomes de adaptador
    iguais (limitação conhecida).
-4. **Automático Internet (se houver servidor):** em Configurações, salvar URL
-   (ou usar a padrão do build) e **Testar conexão**. Em Automático, abrir
-   “Código para internet”, sortear/digitar o mesmo código nos dois e entrar.
-   Com um celular no 4G e outro no Wi‑Fi, confirmar “via Internet”. Aproximar os
-   dois na mesma rede Wi‑Fi e confirmar upgrade para “via Wi‑Fi local”; desligar
-   Wi‑Fi de um e confirmar retorno para Internet/Bluetooth.
-5. **Queda de rede:** durante canal Internet, ativar modo avião por ~10 s e
+4. **Automático Internet e salas (se houver servidor):** em Configurações,
+   salvar URL (ou usar a padrão do build) e **Testar conexão**. Em Automático,
+   digitar o mesmo código de 6 dígitos no campo **Sala** nos dois (ou criar uma
+   sala em um e digitar o código no outro) e entrar. Com um celular no 4G e
+   outro no Wi‑Fi, confirmar “via Internet”. Aproximar os dois na mesma rede
+   Wi‑Fi e confirmar upgrade para “via Wi‑Fi local”; desligar Wi‑Fi de um e
+   confirmar retorno para Internet/Bluetooth.
+5. **Salas múltiplas e modo salvo:** criar uma sala no Automático e outra no
+   Internet; confirmar chips “código · modo” em **Minhas salas** sem códigos
+   repetidos; criar várias salas até 8; tocar num chip de sala Internet estando
+   no Automático e confirmar que o app muda para o painel Internet; tocar num
+   chip Automático estando no Internet e confirmar que muda para Automático;
+   entrar digitando o código de uma sala salva em outro modo e confirmar que o
+   app também muda para o modo de criação. Entrar nos dois aparelhos com o
+   mesmo código e confirmar áudio; com códigos diferentes, confirmar que não se
+   ouvem (isolamento local/Internet).
+6. **Áudio direto:** em sala com 3 aparelhos, tocar no chip de B na tela do
+   canal de A; falar em A e confirmar que só B ouve e que B mostra áudio direto
+   de A; confirmar que C não ouve. Tocar em **Todos** e confirmar broadcast para
+   B e C. Com A falando em privado para B, B sai da sala; confirmar que o app
+   limpa o destino e avisa, e que novo envio não vaza para a sala. Repetir em
+   Wi‑Fi local/Automático e Internet.
+7. **Qualidade de voz:** com fones ou alto-falante em volume normal, comparar
+   antes/depois e confirmar voz nítida, sem timbre “de lata”, sem chiado no
+   silêncio, sem estouro em fala alta e sem cortes/“pumping” perceptíveis;
+   testar segurar o PTT e alternar quem fala.
+8. **Queda de rede:** durante canal Internet, ativar modo avião por ~10 s e
    desativar; confirmar “Tentando reconectar…”/“Trocando para Internet…” e
    retomada do áudio.
-6. **Manuais:** Wi‑Fi local (Abrir canal → IP:porta → Entrar/listar host e
+9. **Manuais:** Wi‑Fi local (Abrir canal → IP:porta → Entrar/listar host e
    entrada manual), Bluetooth (Abrir canal → Entrar → aparelho pareado) e
-   Internet (código + Sortear/Entrar).
-7. **Bordas:** negar microfone, negar notificações, negar Bluetooth no
-   Automático, revogar permissão com canal ativo, “Forçar parada” (limitação
-   esperada), economia de bateria agressiva, chamada telefônica durante PTT.
-8. **Latência/fluidez:** medir percepção de imediatismo ao segurar/soltar;
-   verificar se o primeiro quadro toca enquanto o outro ainda fala; verificar se
-   o botão responde no toque e se a UI permanece fluida.
+   Internet (campo Sala + Criar sala/Entrar).
+10. **Bordas:** negar microfone, negar notificações, negar Bluetooth no
+    Automático, revogar permissão com canal ativo, “Forçar parada” (limitação
+    esperada), economia de bateria agressiva, chamada telefônica durante PTT.
+11. **Latência/fluidez:** medir percepção de imediatismo ao segurar/soltar;
+    verificar se o primeiro quadro toca enquanto o outro ainda fala; verificar se
+    o botão responde no toque e se a UI permanece fluida.
 
 ## 9. Veredito e riscos residuais
 
@@ -374,21 +439,24 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.0.0` com o asset `Radinho-1.0.0.apk`
-  (<https://github.com/elizaelcezar/radinho/releases/download/v1.0.0/Radinho-1.0.0.apk>).
+  release `v1.1.0` com o asset `Radinho-1.1.0.apk`
+  (<https://github.com/elizaelcezar/radinho/releases/download/v1.1.0/Radinho-1.1.0.apk>)
+  e release anterior `v1.0.0` preservada.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em
   `server/`, contexto `/server`, porta interna 8080, healthcheck `/health`),
   domínio `radinho.168.138.247.146.sslip.io` com HTTPS Let's Encrypt via
   Traefik. O primeiro deploy falhou por contexto `.`; corrigido para `/server`
   e o build Docker concluiu com sucesso. Detalhes em `docs/DEPLOY.md`.
-- **Healthcheck público:** `GET https://radinho.168.138.247.146.sslip.io/health`
-  → `200` `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}`.
+- **Healthcheck público (1.1.0):** `GET https://radinho.168.138.247.146.sslip.io/health`
+  → `200` `{"ok":true,"service":"radinho-relay","version":"1.1.0",...}`.
 - **E2E WSS público:** dois clientes reais em
   `wss://radinho.168.138.247.146.sslip.io/ws`, sala `482913`: `welcome` +
   `presence` (1 → 2), pacote de áudio de 325 B de A recebido por B em ~2 ms
   com `senderId` sobrescrito e sem eco, `ping`/`pong`, `/health` com
   `rooms:1, clients:2` e depois `rooms:0, clients:0`.
-- **APK padrão:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
-  embutido no build; testes 67/67, lint 0 erros; assinatura v2 `CN=Radinho`.
+- **APK padrão 1.1.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
+  embutido no build; testes 86/86, lint 0 erros; assinatura v2 `CN=Radinho`;
+  11.806.111 bytes; SHA-256
+  `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`.
   O teste de áudio real no aparelho com esse relay ainda depende de dois
   celulares físicos (roteiro na seção 8).

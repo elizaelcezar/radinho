@@ -61,7 +61,10 @@ class AutoController(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val hub = LocalHub(onRosterChanged = { version, roster -> onRosterFromHub(version, roster) })
+    private val hub = LocalHub(
+        room = code,
+        onRosterChanged = { version, roster -> onRosterFromHub(version, roster) },
+    )
 
     // Hosts locais (compartilham o mesmo hub; LoopbackPair só entra quando há cliente autenticado).
     private var wifiHost: WifiHostManager? = null
@@ -174,6 +177,10 @@ class AutoController(
             .forEach { runCatching { it.setPlaybackMuted(muted) } }
     }
 
+    fun setDirectTarget(peerId: Int?) {
+        runCatching { activeSession?.setDirectTarget(peerId) }
+    }
+
     // ---------- Hosts locais com recuperação por backoff ----------
 
     private fun ensureWifiHost() {
@@ -191,6 +198,7 @@ class AutoController(
                 }
             },
             autoNode = node,
+            autoRoom = code,
         )
         managerRef = manager
         wifiHost = manager
@@ -310,7 +318,7 @@ class AutoController(
         val session = ChannelSession(
             scope = hs,
             transportFactory = { pair.clientTransport },
-            config = SessionConfig(Mode.WIFI, myName, null, Validation.newClientId(), isHost = true, autoReconnect = false),
+            config = SessionConfig(Mode.WIFI, myName, code, Validation.newClientId(), isHost = true, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 if (hostSession === sessionRef) {
@@ -358,7 +366,7 @@ class AutoController(
                     if (!wifiLocalActiveOrConnecting()) {
                         val hosts = withContext(Dispatchers.IO) { WifiDiscovery.discover(appContext, DISCOVERY_TIMEOUT_MS) }
                         if (!stopped && !wifiLocalActiveOrConnecting()) {
-                            val target = AutoPolicy.shouldActAsWifiClient(node, hosts)
+                            val target = AutoPolicy.shouldActAsWifiClient(node, hosts, code)
                             if (target != null) startWifiClient(target)
                         }
                     }
@@ -385,7 +393,7 @@ class AutoController(
         val session = ChannelSession(
             scope = cs,
             transportFactory = { TcpClientTransport(target.host, target.port) },
-            config = SessionConfig(Mode.WIFI, myName, null, Validation.newClientId(), isHost = false, autoReconnect = false),
+            config = SessionConfig(Mode.WIFI, myName, code, Validation.newClientId(), isHost = false, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 if (wifiClientSession === sessionRef) {
@@ -500,7 +508,7 @@ class AutoController(
         val session = ChannelSession(
             scope = cs,
             transportFactory = { BluetoothClientTransport(device, adapter, BT_CONNECT_TIMEOUT_MS) },
-            config = SessionConfig(Mode.BLUETOOTH, myName, null, Validation.newClientId(), isHost = false, autoReconnect = false),
+            config = SessionConfig(Mode.BLUETOOTH, myName, code, Validation.newClientId(), isHost = false, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 // onState tardio de tentativa já abortada não pode promover a sessão.

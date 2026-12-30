@@ -29,6 +29,13 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_TAP, false)
         set(value) = prefs.edit().putBoolean(KEY_TAP, value).apply()
 
+    /** Salas criadas pelo usuário (código + modo de criação; mais recentes por último, sem duplicatas). */
+    var savedRooms: List<SavedRoom>
+        get() = RoomBook.parse(prefs.getString(KEY_ROOMS, null))
+        set(value) {
+            prefs.edit().putString(KEY_ROOMS, RoomBook.encode(value)).apply()
+        }
+
     /** Id local aleatório persistente de 8 hexadecimais para o modo Automático. */
     val node: String
         get() {
@@ -53,6 +60,8 @@ class Prefs(context: Context) {
         private const val KEY_SERVER = "server_url"
         private const val KEY_TAP = "tap_to_talk"
         private const val KEY_NODE = "auto_node"
+        private const val KEY_ROOMS = "saved_rooms"
         const val MAX_UI_NAME = 20
+        const val MAX_SAVED_ROOMS = RoomBook.MAX
     }
 }

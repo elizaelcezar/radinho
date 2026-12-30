@@ -69,6 +69,60 @@ class ProtocolTest {
     }
 
     @Test
+    fun directTargetSerializationAndValidation() {
+        assertEquals("{\"t\":\"dm\",\"v\":1,\"to\":42}", Messages.directTarget(42))
+        assertEquals("{\"t\":\"dm\",\"v\":1,\"to\":0}", Messages.directTarget(null))
+        assertEquals(
+            ClientMessage.DirectTarget(1, 42),
+            Messages.parseClientMessage(Messages.directTarget(42)),
+        )
+        assertEquals(
+            ClientMessage.DirectTarget(1, 0),
+            Messages.parseClientMessage(Messages.directTarget(null)),
+        )
+        // v errado, to fora da faixa ou não inteiro: inválido.
+        assertNull(Messages.parseClientMessage("{\"t\":\"dm\",\"v\":2,\"to\":42}"))
+        assertNull(Messages.parseClientMessage("{\"t\":\"dm\",\"v\":1,\"to\":-1}"))
+        assertNull(Messages.parseClientMessage("{\"t\":\"dm\",\"v\":1,\"to\":70000}"))
+        assertNull(Messages.parseClientMessage("{\"t\":\"dm\",\"v\":1,\"to\":\"42\"}"))
+        assertNull(Messages.parseClientMessage("{\"t\":\"dm\",\"v\":1,\"to\":1.5}"))
+    }
+
+    @Test
+    fun generateUniqueRoomNeverRepeatsExistingCodes() {
+        val used = mutableListOf("000000", "000001", "123456")
+        val random = Random(42)
+        repeat(25) {
+            val code = Validation.generateUniqueRoom(used, random)
+            assertTrue("Código inválido: $code", Validation.isValidRoom(code))
+            assertFalse("Sala repetida: $code", code in used)
+            used.add(code)
+        }
+    }
+
+    @Test
+    fun autoAnnounceCarriesOptionalRoom() {
+        val announce = Discovery.buildAnnounce(
+            port = 8989,
+            name = "Ana",
+            auto = true,
+            node = "0123abcd",
+            room = "123456",
+        )
+        assertTrue(announce.contains("\"room\":\"123456\""))
+        val parsed = Discovery.parseAnnounce(announce, "192.168.0.10")!!
+        assertEquals("123456", parsed.room)
+        assertEquals("0123abcd", parsed.node)
+        assertTrue(parsed.auto)
+
+        // Sala inválida é omitida; modo manual não anuncia sala.
+        assertFalse(Discovery.buildAnnounce(8989, "Ana", auto = true, room = "12ab56").contains("\"room\""))
+        val manual = Discovery.buildAnnounce(8989, "Ana", auto = false, room = "123456")
+        assertFalse(manual.contains("\"room\""))
+        assertNull(Discovery.parseAnnounce(manual, "192.168.0.10")!!.room)
+    }
+
+    @Test
     fun serverMessagesRoundTrip() {
         val welcome = Messages.parseServerMessage(Messages.welcome(77, "123456"))
         assertEquals(ServerMessage.Welcome(1, 77, "123456"), welcome)

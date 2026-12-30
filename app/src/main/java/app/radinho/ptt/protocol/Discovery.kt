@@ -14,6 +14,8 @@ object Discovery {
         val port: Int,
         val auto: Boolean = false,
         val node: String? = null,
+        /** Código de sala anunciado pelo host no Automático (null = sala aberta sem código). */
+        val room: String? = null,
     ) {
         val key: String get() = "$host:$port"
     }
@@ -22,7 +24,13 @@ object Discovery {
 
     private val NODE_REGEX = Regex("^[0-9a-fA-F]{8}$")
 
-    fun buildAnnounce(port: Int, name: String, auto: Boolean = false, node: String? = null): String {
+    fun buildAnnounce(
+        port: Int,
+        name: String,
+        auto: Boolean = false,
+        node: String? = null,
+        room: String? = null,
+    ): String {
         val map = linkedMapOf<String, Any?>(
             "app" to "radinho",
             "v" to 1,
@@ -32,6 +40,7 @@ object Discovery {
         if (auto) {
             map["auto"] = 1
             node?.takeIf { NODE_REGEX.matches(it) }?.let { map["node"] = it.lowercase() }
+            room?.takeIf { Validation.isValidRoom(it) }?.let { map["room"] = it }
         }
         return Json.stringify(map)
     }
@@ -57,7 +66,13 @@ object Discovery {
         } else {
             null
         }
-        return HostInfo(name, fromHost, port, auto, node)
+        // Sala opcional no Automático: só aceita código válido de 6 dígitos.
+        val room = if (auto) {
+            (root["room"] as? String)?.takeIf { Validation.isValidRoom(it) }
+        } else {
+            null
+        }
+        return HostInfo(name, fromHost, port, auto, node, room)
     }
 
     /**

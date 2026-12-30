@@ -304,7 +304,8 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     state = state,
                     onSelectMode = vm::selectMode,
                     onRoomChange = vm::setRoomInput,
-                    onRandomRoom = vm::randomizeRoom,
+                    onCreateRoom = vm::createRoom,
+                    onSelectRoom = vm::selectRoom,
                     onEnterInternet = {
                         withChannelPermissions { vm.startInternetChannel() }
                     },
@@ -340,6 +341,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             onPressStart = vm::startTalking,
                             onPressEnd = vm::stopTalking,
                             onToggle = vm::toggleTalking,
+                            onSelectDirectTarget = vm::setDirectTarget,
                             onCopy = { text, message ->
                                 copyToClipboard(context, text, "Radinho")
                                 vm.showEvent(message)

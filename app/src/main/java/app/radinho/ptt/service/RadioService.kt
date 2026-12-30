@@ -104,6 +104,7 @@ class RadioService : Service() {
         fun startTalking() = this@RadioService.startTalking()
         fun stopTalking() = this@RadioService.stopTalking()
         fun toggleTalking() = this@RadioService.toggleTalking()
+        fun setDirectTarget(peerId: Int?) = this@RadioService.setDirectTarget(peerId)
         fun leaveChannel() = this@RadioService.leaveChannel()
     }
 
@@ -168,6 +169,11 @@ class RadioService : Service() {
     fun toggleTalking() {
         session?.toggleTalking()
         autoController?.toggleTalking()
+    }
+
+    fun setDirectTarget(peerId: Int?) {
+        session?.setDirectTarget(peerId)
+        autoController?.setDirectTarget(peerId)
     }
 
     fun leaveChannel() {

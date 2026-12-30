@@ -6,8 +6,8 @@ App Android nativo, minimalista, para conversar como em um **rádio comunicador
 
 **Baixe, abra e toque em “Entrar”.** No modo padrão **Automático**, dois
 celulares com o Radinho por perto se encontram sozinhos por Wi‑Fi local ou
-Bluetooth, sem cadastro, sem código e sem configurar nada. Para falar a longa
-distância, use o fallback Internet com um código de 6 dígitos.
+Bluetooth. Para falar a longa distância, use o fallback Internet com um código
+de 6 dígitos.
 
 ![Prévia do layout do Radinho](docs/preview/radinho-layout.png)
 
@@ -35,6 +35,23 @@ reconexão breve e explícita (“Trocando para…”).
 - **PTT instantâneo e fluido**: quadros de 20 ms (16 kHz, G.711 µ-law,
   128 kbit/s durante a fala), streaming quadro a quadro — o receptor começa a
   ouvir antes de o transmissor soltar o botão. Sem gravar-e-enviar.
+- **Voz clara, sem “som de lata”**: DSP no app com passa-altas, EQ de captura
+  (reforço de graves/presença e corte de região encaixotada) e EQ de reprodução
+  + nivelador/limitador suave, com captura em `VOICE_RECOGNITION`. O ganho é
+  controlado para não estourar nem levantar chiado no silêncio.
+- **Áudio direto para uma pessoa**: na tela do canal, toque no chip de um
+  participante para falar **só com ele** (áudio `0x03` roteado apenas ao
+  destino); toque em **Todos** para voltar à sala. O destino usa `dm` válido na
+  mesma sala; se a pessoa sair, o envio direto é limpo (nunca cai para
+  broadcast por engano).
+- **Salas separadas e várias salas**: cada código de 6 dígitos é uma sala
+  independente (até 8 pessoas por sala, várias salas ao mesmo tempo no relay).
+  No Automático, o código também isola a sala no Wi‑Fi local/Bluetooth. O app
+  guarda até 8 salas em **Minhas salas** (cada uma com o modo em que foi
+  criada), nunca cria códigos duplicados entre Automático/local/Bluetooth e
+  Internet, e ao selecionar/entrar numa sala já muda para o modo dela (ex.:
+  sala criada no Internet abre no modo Internet; sala criada no Automático
+  abre no Automático, isolando Wi‑Fi local/Bluetooth).
 - **Baixa latência**: captura e reprodução em modo de baixa latência, buffers
   pequenos, `TCP_NODELAY`, WebSocket sem compressão extra, fila curta que
   descarta áudio atrasado, backpressure no hub local e liberação do canal em
@@ -52,29 +69,31 @@ reconexão breve e explícita (“Trocando para…”).
   - Para falar com o app fechado é preciso abrir o Radinho (o recebimento é
     contínuo; a transcrição fica na tela do canal).
 - **Interface mínima**: grade 2×2 com o alcance de cada modo, um botão grande
-  **Entrar** no Automático, código de internet opcional escondido em “Código
-  para internet”, sem parágrafos explicativos. Tema escuro, laranja de
-  segurança, menta para “recebendo”, botão gigante com ondas animadas, chips de
-  participantes, háptica e opção “Toque para falar” (acessibilidade).
+  **Entrar** no Automático, campos visíveis de **código da sala** com botão
+  **Criar sala** / **Criar outra** e chips das salas salvas, sem parágrafos
+  explicativos. Tema escuro, laranja de segurança, menta para “recebendo”,
+  botão gigante com ondas animadas, chips de participantes (com seleção para
+  áudio direto), háptica e opção “Toque para falar” (acessibilidade).
 - **Servidor de voz incluído** em [`server/`](server/README.md): Node.js 20+,
   dependência única `ws`, sem banco, sem gravação, logs sem PII, Dockerfile
   non-root com healthcheck.
 - **Privacidade**: sem contas, rastreamento ou analytics. Bluetooth e Wi‑Fi
   local não saem da rede local. No modo Internet o áudio passa pelo servidor
-  configurado, sem ser gravado.
+  configurado, sem ser gravado. O áudio direto (`0x03`) continua restrito à
+  mesma sala e só chega ao participante escolhido.
 
 ## Instalação
 
-- **Download público:** [Radinho-1.0.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.0.0/Radinho-1.0.0.apk)
-  (também disponível em `/workspace/Radinho-1.0.0.apk` neste ambiente e em
+- **Download público:** [Radinho-1.1.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.1.0/Radinho-1.1.0.apk)
+  (também disponível em `/workspace/Radinho-1.1.0.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566`.
+- SHA-256 do APK final: `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.0.0` (versionCode 1) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.1.0` (versionCode 2) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -82,7 +101,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.0.0.apk`.
+`adb install Radinho-1.1.0.apk`.
 
 ## Como usar
 
@@ -97,14 +116,20 @@ Para instalar manualmente: copie o APK para o celular e abra (permita
      com Bluetooth ligado, usa **Bluetooth** (~10 m).
    - Se um par local cair, volta para a próxima opção disponível e continua
      procurando.
-3. Para falar a longa distância, toque em **Código para internet** (aparece se
-   houver servidor), digite/sorteie um código de 6 dígitos e toque em
-   **Entrar** nos dois celulares. Sem par local, o app usa a Internet; quando
-   os aparelhos se aproximarem de novo, troca para Wi‑Fi local/Bluetooth.
+3. Para falar a longa distância, digite um código de 6 dígitos no campo
+   **Sala** (ou toque em **Criar sala** para gerar um novo) e toque em **Entrar**
+   nos dois celulares. Sem par local, o app usa a Internet; quando os aparelhos
+   se aproximarem de novo, troca para Wi‑Fi local/Bluetooth.
+4. Para usar **outra sala**, digite outro código ou toque em **Criar outra**;
+   cada código vira uma sala independente e fica salvo em **Minhas salas**
+   (até 8), sem duplicatas. O chip mostra o código e o modo de criação; ao
+   tocar nele o app já muda para esse modo. Seus contatos precisam usar o mesmo
+   código para se encontrar.
 
-No Automático local não há código: qualquer celular por perto com o Radinho
-aberto em Automático (na mesma rede Wi‑Fi, ou já pareado no Bluetooth) pode
-entrar no canal. Use os modos manuais se quiser controlar quem participa.
+Sem código, o Automático local fica na sala aberta: qualquer celular por perto
+com o Radinho aberto em Automático (na mesma rede Wi‑Fi, ou já pareado no
+Bluetooth) pode entrar no canal. Com código, até o modo local isola a sala. Use
+os modos manuais se quiser controlar quem participa.
 
 ### Wi‑Fi local (manual)
 
@@ -138,9 +163,10 @@ entrar no canal. Use os modos manuais se quiser controlar quem participa.
    salve e use **Testar conexão**; o endereço salvo tem prioridade sobre o
    padrão do build. Aceita `wss://host/ws` ou `https://host` (vira
    `wss://host/ws`); `ws://` só é aceito para rede local, com aviso “Sem TLS”.
-2. No modo **Internet** (ou em **Automático → Código para internet**), toque em
-   **Sortear** (ou digite um código de 6 dígitos) e **Entrar**. A outra pessoa
-   digita o mesmo código e entra.
+2. No modo **Internet** (ou em **Automático**), digite um código de 6 dígitos
+   (ou toque em **Criar sala** / **Criar outra**) e **Entrar**. A outra pessoa
+   digita o mesmo código e entra. Cada código é uma sala separada; você pode
+   manter várias salas salvas e trocar entre elas.
 3. Segure **Falar** e fale; solte para ouvir.
 
 **Como o servidor padrão é escolhido no build:** o Gradle lê
@@ -164,6 +190,10 @@ Configurações ou embuta-a no build. O passo a passo do deploy feito está em
   notificação) encerra de verdade.
 - O aviso “Canal ocupado — solte e tente novamente” aparece se você tentar
   falar junto com outra pessoa.
+- **Falar só com uma pessoa**: toque no chip do participante na tela do canal.
+  O chip fica marcado como privado e o status indica o envio direto; toque em
+  **Todos** (ou no chip de novo) para voltar à sala. Quem recebe vê que o áudio
+  é direto para você. Se o destinatário sair, o app limpa o destino e avisa.
 
 ## Funcionamento em segundo plano — limites do Android
 
@@ -190,8 +220,8 @@ serviço em primeiro plano com notificação persistente, `PARTIAL_WAKE_LOCK`,
 
 ## Segurança e privacidade
 
-- **Sem cadastro, sem nuvem proprietária, sem histórico.** O áudio é
-  transmitido em streaming e nunca gravado em arquivo pelo app ou pelo servidor.
+- O áudio é transmitido em streaming e nunca gravado em arquivo pelo app ou
+  pelo servidor.
 - **Bluetooth e Wi‑Fi local**: tráfego direto entre os aparelhos na rede local
   (sem TLS); use em redes de confiança. No Wi‑Fi local manual, quem está na
   mesma rede e conhece o IP/porta pode entrar; no Automático local, qualquer
@@ -254,9 +284,11 @@ Fluxo resumido:
    Automático, só há uma sessão de áudio ativa por vez; ao detectar uma opção
    melhor, a antiga é fechada sem aviso de erro e a nova é iniciada com
    “Trocando para…”.
-4. Ao segurar o PTT, cada 320 amostras (20 ms) viram um pacote de 325 bytes
-   (G.711 µ-law) e são enviados imediatamente; o hub/servidor valida o floor,
-   sobrescreve o `senderId` e repassa aos demais sem eco.
+4. Ao segurar o PTT, cada 320 amostras (20 ms) passam pelo DSP de voz, viram
+   um pacote de 325 bytes (G.711 µ-law, tipo `0x01` para a sala ou `0x03` para
+   um destino direto) e são enviados imediatamente; o hub/servidor valida o
+   floor, sobrescreve o `senderId` e repassa aos demais sem eco (ou só ao
+   destino no caso de `0x03`).
 5. No receptor, o primeiro quadro já entra no `AudioPlayer` e toca; o estado
    “X está falando” só muda no início/fim da fala, nunca a cada quadro.
 6. Ao minimizar/fechar, a Activity some, mas o serviço, a notificação e o canal
@@ -338,6 +370,7 @@ npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
 
 ## Versão
 
-`1.0.0` — três modos manuais + modo Automático, streaming ao vivo com baixa
-latência, serviço em primeiro plano, fallback Internet com reconexão e servidor
-relay.
+`1.1.0` — três modos manuais + modo Automático, streaming ao vivo com baixa
+latência, áudio direto para um participante, salas isoladas e múltiplas salas
+salvas, DSP de voz para maior clareza, serviço em primeiro plano, fallback
+Internet com reconexão e servidor relay `1.1.0`.

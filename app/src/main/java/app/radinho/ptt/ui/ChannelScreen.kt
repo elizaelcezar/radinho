@@ -20,6 +20,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +111,7 @@ fun ChannelScreen(
     onPressStart: () -> Unit,
     onPressEnd: () -> Unit,
     onToggle: () -> Unit,
+    onSelectDirectTarget: (Int?) -> Unit,
     onCopy: (text: String, message: String) -> Unit,
 ) {
     val session = channel.session
@@ -204,7 +206,7 @@ fun ChannelScreen(
                 Spacer(Modifier.height(4.dp))
             } else {
                 Spacer(Modifier.height(10.dp))
-                PeersFlow(channel)
+                PeersFlow(channel, onSelectDirectTarget)
             }
 
             // Dica curta ao entrar no canal (não intrusiva, some sozinha).
@@ -293,8 +295,11 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
         session.reconnecting -> "Tentando reconectar…"
         session.phase == ChannelPhase.CONNECTING -> "Conectando…"
         session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
-        session.transmitting -> "Transmitindo…"
+        session.transmitting -> channel.directTargetName?.let { "Falando com $it" } ?: "Transmitindo…"
+        session.receiving && session.receivingDirect ->
+            channel.remoteSpeakerName?.let { "$it está falando em privado" } ?: "Alguém está falando em privado"
         session.receiving -> channel.remoteSpeakerName?.let { "$it está falando" } ?: "Alguém está falando"
+        channel.directTargetName != null -> "Privado para ${channel.directTargetName}"
         tapToTalk -> "Toque para falar"
         else -> "Segure para falar"
     }
@@ -310,7 +315,9 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
             else -> "A outra pessoa entra pelo mesmo modo"
         }
         session.transmitting -> if (tapToTalk) "Toque para parar" else "Solte para parar"
+        session.receiving && session.receivingDirect -> "Áudio privado recebido"
         session.receiving -> "Recebendo áudio"
+        channel.directTargetName != null -> "Só ${channel.directTargetName} vai ouvir"
         tapToTalk -> "Um toque para começar, outro para parar"
         else -> "Mantenha pressionado enquanto fala"
     }
@@ -359,21 +366,49 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PeersFlow(channel: ChannelUiState) {
+private fun PeersFlow(channel: ChannelUiState, onSelectDirectTarget: (Int?) -> Unit) {
     val session = channel.session
     val peers = channel.peers.ifEmpty { listOf(PeerInfo(session.myId, session.myName)) }
+    val selectedTarget = session.directTargetId
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (selectedTarget != null) {
+            val clearModifier = Modifier.clickable(role = Role.Button) { onSelectDirectTarget(null) }
+            Surface(
+                modifier = clearModifier,
+                shape = RoundedCornerShape(50),
+                color = OrangeSoft,
+                border = BorderStroke(1.dp, Orange),
+            ) {
+                Text(
+                    text = "Todos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Orange,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
         peers.forEach { peer ->
             val isSelf = peer.id == session.myId
             val speaking = session.receiving && session.remoteSpeakerId == peer.id
+            val direct = !isSelf && selectedTarget == peer.id
+            val chipModifier = if (isSelf) {
+                Modifier
+            } else {
+                Modifier.clickable(role = Role.Button) {
+                    onSelectDirectTarget(if (direct) null else peer.id)
+                }
+            }
             Surface(
+                modifier = chipModifier,
                 shape = RoundedCornerShape(50),
                 color = when {
                     speaking -> MintSoft
+                    direct -> OrangeSoft
                     isSelf -> Surface2
                     else -> Surface1
                 },
@@ -381,6 +416,7 @@ private fun PeersFlow(channel: ChannelUiState) {
                     1.dp,
                     when {
                         speaking -> Mint
+                        direct -> Orange
                         else -> OutlineDark
                     },
                 ),
@@ -392,6 +428,7 @@ private fun PeersFlow(channel: ChannelUiState) {
                     Dot(
                         color = when {
                             speaking -> Mint
+                            direct -> Orange
                             isSelf -> Orange
                             else -> CreamMuted
                         },
@@ -399,9 +436,17 @@ private fun PeersFlow(channel: ChannelUiState) {
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        text = if (isSelf) "${peer.name} · você" else peer.name,
+                        text = when {
+                            isSelf -> "${peer.name} · você"
+                            direct -> "${peer.name} · privado"
+                            else -> peer.name
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (speaking) Mint else Cream,
+                        color = when {
+                            speaking -> Mint
+                            direct -> Orange
+                            else -> Cream
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

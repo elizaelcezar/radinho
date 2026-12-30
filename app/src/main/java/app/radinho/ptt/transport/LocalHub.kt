@@ -32,6 +32,8 @@ class LocalHub(
     private val helloTimeoutMs: Long = Messages.HELLO_TIMEOUT_MS,
     private val random: Random = Random.Default,
     private val onRosterChanged: ((version: Long, roster: List<RosterPeer>) -> Unit)? = null,
+    /** Sala do hub: se definida, só aceita hello com o mesmo código de 6 dígitos. */
+    private val room: String? = null,
 ) {
     private class Peer(val id: Int, val name: String, val link: HubLink, val tag: String? = null) {
         val control = Channel<ByteArray>(CONTROL_QUEUE_CAPACITY)
@@ -40,6 +42,9 @@ class LocalHub(
         var closed: Boolean = false
         @Volatile
         var lastBusyAt: Long = Long.MIN_VALUE / 2
+        /** Destino do áudio direto (tipo 0x03); null = falar para a sala toda. */
+        @Volatile
+        var dmTarget: Int? = null
     }
 
     private data class RosterSnapshot(
@@ -71,6 +76,12 @@ class LocalHub(
                 runCatching { link.close() }
                 return
             }
+            if ((hello.room ?: null) != room) {
+                // Isolamento de salas no Automático local: código diferente é rejeitado.
+                writeBestEffort(link, Messages.error("bad_room", "Código de sala inválido").toByteArray(Charsets.UTF_8))
+                runCatching { link.close() }
+                return
+            }
             val joined = mutex.withLock {
                 if (peers.size >= Validation.MAX_PARTICIPANTS) {
                     null
@@ -88,7 +99,7 @@ class LocalHub(
             }
             peer = joined
             // Sempre welcome antes de presence (inclusive para quem entrou).
-            if (!enqueueControl(joined, Messages.welcome(joined.id).toByteArray(Charsets.UTF_8))) {
+            if (!enqueueControl(joined, Messages.welcome(joined.id, room).toByteArray(Charsets.UTF_8))) {
                 removePeer(joined)
                 return
             }
@@ -213,7 +224,8 @@ class LocalHub(
             return
         }
         if (!isJsonFrame(frame)) return
-        when (Messages.parseClientMessage(frame.toString(Charsets.UTF_8))) {
+        when (val msg = Messages.parseClientMessage(frame.toString(Charsets.UTF_8))) {
+            is ClientMessage.DirectTarget -> setDirectTarget(peer, msg.to)
             ClientMessage.Ping -> {
                 if (!enqueueControl(peer, Messages.pong().toByteArray(Charsets.UTF_8))) removePeer(peer)
             }
@@ -221,8 +233,17 @@ class LocalHub(
         }
     }
 
+    /** Define (ou limpa) o destino do áudio direto. Destino inexistente/igual a si = limpa. */
+    private suspend fun setDirectTarget(peer: Peer, to: Int) {
+        mutex.withLock {
+            if (peers[peer.id] !== peer) return
+            peer.dmTarget = if (to != 0 && to != peer.id && peers.containsKey(to)) to else null
+        }
+    }
+
     private suspend fun handleAudio(peer: Peer, frame: ByteArray) {
         val now = clock()
+        val direct = AudioPacket.isDirect(frame)
         var relay: ByteArray? = null
         var targets: List<Peer> = emptyList()
         var sendBusy = false
@@ -230,6 +251,17 @@ class LocalHub(
 
         mutex.withLock {
             if (peers[peer.id] !== peer) return
+            // Áudio direto sem destino válido é descartado (nunca vira broadcast por fallback).
+            var directTarget: Peer? = null
+            if (direct) {
+                val to = peer.dmTarget
+                val candidate = if (to != null && to != peer.id) peers[to] else null
+                if (candidate == null) {
+                    peer.dmTarget = null
+                    return
+                }
+                directTarget = candidate
+            }
             val current = floorOwner
             if (current != null && now - lastFloorAt > Messages.FLOOR_TIMEOUT_MS) {
                 floorOwner = null
@@ -239,7 +271,11 @@ class LocalHub(
                 lastFloorAt = now
                 // Sobrescreve o senderId com o id autenticado e nunca devolve ao remetente.
                 relay = AudioPacket.withSenderId(frame, peer.id)
-                targets = peers.values.filter { it.id != peer.id }
+                targets = if (direct) {
+                    listOfNotNull(directTarget)
+                } else {
+                    peers.values.filter { it.id != peer.id }
+                }
             } else {
                 if (now - peer.lastBusyAt >= Messages.BUSY_THROTTLE_MS) {
                     peer.lastBusyAt = now
@@ -285,6 +321,10 @@ class LocalHub(
             if (existed) {
                 peers.remove(peer.id)
                 if (floorOwner == peer.id) floorOwner = null
+                // Quem falava em privado para este participante volta a exigir novo destino.
+                for (other in peers.values) {
+                    if (other.dmTarget == peer.id) other.dmTarget = null
+                }
             }
             existed
         }
