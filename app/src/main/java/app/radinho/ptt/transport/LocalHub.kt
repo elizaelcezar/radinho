@@ -42,7 +42,7 @@ class LocalHub(
         var closed: Boolean = false
         @Volatile
         var lastBusyAt: Long = Long.MIN_VALUE / 2
-        /** Destino do áudio direto (tipo 0x03); null = falar para a sala toda. */
+        /** Destino do áudio direto (tipo 0x03); null = falar para o canal toda. */
         @Volatile
         var dmTarget: Int? = null
     }
@@ -82,7 +82,7 @@ class LocalHub(
             }
             if ((hello.room ?: null) != room) {
                 // Isolamento de salas no Automático local: código diferente é rejeitado.
-                writeBestEffort(link, Messages.error("bad_room", "Código de sala inválido").toByteArray(Charsets.UTF_8))
+                writeBestEffort(link, Messages.error("bad_room", "Código de canal inválido").toByteArray(Charsets.UTF_8))
                 runCatching { link.close() }
                 return
             }
@@ -90,7 +90,7 @@ class LocalHub(
                 hello.name in blockedNames || (hello.id != null && hello.id in blockedIds)
             }
             if (isBlocked) {
-                writeBestEffort(link, Messages.error("blocked", "Você foi bloqueado nesta sala").toByteArray(Charsets.UTF_8))
+                writeBestEffort(link, Messages.error("blocked", "Você foi bloqueado neste canal").toByteArray(Charsets.UTF_8))
                 runCatching { link.close() }
                 return
             }
@@ -282,7 +282,7 @@ class LocalHub(
         }
         val t = target ?: return
         val code = if (block) "blocked" else "kicked"
-        val message = if (block) "Você foi bloqueado nesta sala pelo proprietário" else "Você foi removido da sala pelo proprietário"
+        val message = if (block) "Você foi bloqueado neste canal pelo proprietário" else "Você foi removido do canal pelo proprietário"
         writeBestEffort(t.link, Messages.error(code, message).toByteArray(Charsets.UTF_8))
         removePeer(t)
     }
@@ -295,7 +295,7 @@ class LocalHub(
         }
         deletingRoom = true
         val targets = mutex.withLock { ownerId = null; peers.values.toList() }
-        val payload = Messages.error("room_deleted", "A sala foi encerrada pelo proprietário").toByteArray(Charsets.UTF_8)
+        val payload = Messages.error("room_deleted", "O canal foi encerrado pelo proprietário").toByteArray(Charsets.UTF_8)
         for (t in targets) {
             writeBestEffort(t.link, payload)
             removePeer(t)

@@ -41,6 +41,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -218,7 +221,7 @@ fun ChannelScreen(
                     onAskKick = { peer ->
                         ownerConfirm = OwnerConfirmState(
                             title = "Remover ${peer.name}?",
-                            text = "A pessoa será desconectada desta sala, mas poderá entrar novamente.",
+                            text = "A pessoa será desconectada deste canal, mas poderá entrar novamente.",
                             confirmLabel = "Remover",
                             action = { onKickPeer(peer.id) },
                         )
@@ -226,7 +229,7 @@ fun ChannelScreen(
                     onAskBlock = { peer ->
                         ownerConfirm = OwnerConfirmState(
                             title = "Bloquear ${peer.name}?",
-                            text = "A pessoa será removida e não poderá voltar a esta sala com o mesmo id/nome.",
+                            text = "A pessoa será removida e não poderá voltar a este canal com o mesmo id/nome.",
                             confirmLabel = "Bloquear",
                             action = { onBlockPeer(peer.id) },
                         )
@@ -337,9 +340,9 @@ fun ChannelScreen(
                 TextButton(
                     onClick = {
                         ownerConfirm = OwnerConfirmState(
-                            title = "Excluir sala?",
-                            text = "Todos os participantes serão desconectados e a sala será encerrada.",
-                            confirmLabel = "Excluir sala",
+                            title = "Excluir canal?",
+                            text = "Todos os participantes serão desconectados e o canal será encerrado.",
+                            confirmLabel = "Excluir canal",
                             action = onDeleteRoom,
                         )
                     },
@@ -360,8 +363,8 @@ fun ChannelScreen(
                 text = "Encerrar",
                 onClick = {
                     ownerConfirm = OwnerConfirmState(
-                        title = "Sair da sala?",
-                        text = "Você sairia desta sala e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, a sala continua ativa para elas.",
+                        title = "Sair do canal?",
+                        text = "Você sairia deste canal e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, o canal continua ativo para elas.",
                         confirmLabel = "Sair",
                         action = onEndChannel,
                     )
@@ -417,7 +420,7 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
         session.transmitting -> privateName?.let { "Falando só com $it" } ?: "Falando para todos"
         session.receiving && session.receivingDirect ->
             channel.remoteSpeakerName?.let { "$it está falando em privado" } ?: "Alguém está falando em privado"
-        session.receiving -> channel.remoteSpeakerName?.let { "$it está falando para a sala" } ?: "Alguém está falando para a sala"
+        session.receiving -> channel.remoteSpeakerName?.let { "$it está falando para o canal" } ?: "Alguém está falando para o canal"
         privateName != null -> "Privado para $privateName"
         tapToTalk -> "Toque para falar para todos"
         else -> "Segure para falar para todos"
@@ -435,12 +438,12 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
         }
         session.transmitting -> when {
             privateName != null -> "Só $privateName está ouvindo — modo privado"
-            tapToTalk -> "Toque na sala toda — todos estão ouvindo"
-            else -> "Solte para parar — todos na sala estão ouvindo"
+            tapToTalk -> "Toque para todos — o canal inteiro está ouvindo"
+            else -> "Solte para parar — todos no canal estão ouvindo"
         }
         session.receiving && session.receivingDirect -> "Áudio privado recebido"
-        session.receiving -> "Recebendo áudio para a sala"
-        privateName != null -> "Toque em \"Todos\" para voltar a falar com a sala"
+        session.receiving -> "Recebendo áudio para o canal"
+        privateName != null -> "Toque em \"Todos\" para voltar a falar com o canal"
         tapToTalk -> "Um toque para começar, outro para parar"
         else -> "Mantenha pressionado enquanto fala"
     }
@@ -580,7 +583,7 @@ private fun ChannelTabs(
                     .clip(RoundedCornerShape(50))
                     .clickable(role = Role.Tab) { onSelect(ch.key) }
                     .semantics {
-                        contentDescription = "Sala ${ch.tabLabel}" +
+                        contentDescription = "Canal ${ch.tabLabel}" +
                             if (speaking) ", alguém falando agora" else ""
                         stateDescription = if (active) "Selecionada" else "Não selecionada"
                     },
@@ -639,12 +642,25 @@ private fun PeersFlow(
     val peers = channel.peers.ifEmpty { listOf(PeerInfo(session.myId, session.myName)) }
     val selectedTarget = session.directTargetId
     val allSelected = selectedTarget == null
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
+    val listState = rememberLazyListState()
+    val activeSpeakerId = session.remoteSpeakerId ?: session.myId.takeIf { session.transmitting }
+    // Carrossel: mantém uma única linha e rola automaticamente até quem está falando.
+    LaunchedEffect(activeSpeakerId) {
+        if (activeSpeakerId != null) {
+            val idx = peers.indexOfFirst { it.id == activeSpeakerId }
+            if (idx >= 0) listState.animateScrollToItem(idx + 1, scrollOffset = -24)
+        }
+    }
+    LazyRow(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(70.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         // Atalho permanente para a sala toda: deixa explícito o modo "Todos".
+        item(key = "todos") {
         val todosScale by animateFloatAsState(
             targetValue = if (allSelected) 1.05f else 1f,
             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -662,6 +678,8 @@ private fun PeersFlow(
         )
         Surface(
             modifier = Modifier
+                .width(122.dp)
+                .height(64.dp)
                 .graphicsLayer {
                     scaleX = todosScale
                     scaleY = todosScale
@@ -669,7 +687,7 @@ private fun PeersFlow(
                 .clip(RoundedCornerShape(20.dp))
                 .clickable(role = Role.Button) { onSelectDirectTarget(null) }
                 .semantics {
-                    contentDescription = "Falar para todos na sala"
+                    contentDescription = "Falar para todos no canal"
                     stateDescription = if (allSelected) "Selecionado" else "Não selecionado"
                 },
             shape = RoundedCornerShape(20.dp),
@@ -696,7 +714,7 @@ private fun PeersFlow(
                         maxLines = 1,
                     )
                     Text(
-                        text = "falar para a sala",
+                        text = "falar para o canal",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (allSelected) Orange else CreamMuted,
                         maxLines = 1,
@@ -704,8 +722,9 @@ private fun PeersFlow(
                 }
             }
         }
+        }
 
-        peers.forEach { peer ->
+        items(peers, key = { it.id }) { peer ->
             val isSelf = peer.id == session.myId
             val speaking = (session.receiving && session.remoteSpeakerId == peer.id) ||
                 (isSelf && session.transmitting)
@@ -760,6 +779,8 @@ private fun PeersFlow(
             }
             Surface(
                 modifier = chipModifier
+                    .width(154.dp)
+                    .height(64.dp)
                     .graphicsLayer {
                         val s = if (speaking) pulse else selectScale
                         scaleX = s
@@ -778,12 +799,14 @@ private fun PeersFlow(
                 border = BorderStroke(if (direct || speaking) 2.dp else 1.dp, borderColor),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(34.dp)
                             .background(
                                 when {
                                     speaking -> Mint.copy(alpha = 0.22f)
@@ -802,8 +825,11 @@ private fun PeersFlow(
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
+                    Spacer(Modifier.width(8.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = peer.name,
@@ -812,62 +838,94 @@ private fun PeersFlow(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                             if (direct) {
-                                Spacer(Modifier.width(5.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
                                     contentDescription = null,
                                     tint = PrivateBlue,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }
-                        Text(
-                            text = when {
-                                isSelf -> if (speaking) "Você está falando" else "Você"
-                                direct -> "Privado"
-                                speaking -> "Falando agora"
-                                else -> "Tocar para privado"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = when {
-                                speaking -> Mint
-                                direct -> PrivateBlue
-                                else -> CreamMuted
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                    if (owner && !isSelf && direct) {
-                        Spacer(Modifier.width(4.dp))
-                        IconActionButton(
-                            icon = Icons.Rounded.PersonRemove,
-                            contentDescription = "Remover ${peer.name} da sala",
-                            onClick = { onAskKick(peer) },
-                            tint = ErrorRed,
-                            background = ErrorRed.copy(alpha = 0.14f),
-                            size = 34.dp,
-                        )
-                        IconActionButton(
-                            icon = Icons.Rounded.Block,
-                            contentDescription = "Bloquear ${peer.name}",
-                            onClick = { onAskBlock(peer) },
-                            tint = Orange,
-                            background = OrangeSoft,
-                            size = 34.dp,
-                        )
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(22.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (owner && !isSelf && direct) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(ErrorRed.copy(alpha = 0.16f))
+                                            .clickable(role = Role.Button) { onAskKick(peer) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PersonRemove,
+                                            contentDescription = "Remover ${peer.name} do canal",
+                                            tint = ErrorRed,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(OrangeSoft)
+                                            .clickable(role = Role.Button) { onAskBlock(peer) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Block,
+                                            contentDescription = "Bloquear ${peer.name}",
+                                            tint = Orange,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = "Privado",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                                        color = PrivateBlue,
+                                        maxLines = 1,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = when {
+                                        isSelf -> if (speaking) "Você está falando" else "Você"
+                                        speaking -> "Falando agora"
+                                        else -> "Tocar p/ privado"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    color = if (speaking) Mint else CreamMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        Surface(shape = RoundedCornerShape(50), color = Color.Transparent) {
-            Text(
-                text = "${peers.size}/8",
-                style = MaterialTheme.typography.bodySmall,
-                color = CreamMuted,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
-            )
+        item(key = "count") {
+            Surface(shape = RoundedCornerShape(50), color = Color.Transparent) {
+                Text(
+                    text = "${peers.size}/8",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+                )
+            }
         }
     }
 }
@@ -950,12 +1008,12 @@ private fun PttButton(
         )
         when {
             transmitting && privateMode -> append(" Transmitindo em privado só para $privateName.")
-            transmitting -> append(" Transmitindo para todos na sala.")
+            transmitting -> append(" Transmitindo para todos no canal.")
             receiving -> append(" Alguém está falando, aguarde.")
             session.reconnecting -> append(" Tentando reconectar.")
             phase != ChannelPhase.ACTIVE -> append(" Aguardando participantes.")
             privateMode -> append(" Modo privado para $privateName.")
-            else -> append(" Modo para todos na sala.")
+            else -> append(" Modo para todos no canal.")
         }
     }
     val stateText = when {

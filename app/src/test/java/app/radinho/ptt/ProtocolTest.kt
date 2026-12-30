@@ -103,8 +103,8 @@ class ProtocolTest {
         val peers = listOf(PeerInfo(1, "Ana"), PeerInfo(2, "Bia"))
         val presenceText = Messages.presence(peers, ownerId = 1)
         assertEquals(ServerMessage.Presence(1, peers, 1), Messages.parseServerMessage(presenceText))
-        assertEquals("Você foi bloqueado nesta sala pelo proprietário.", Messages.errorMessageFor("blocked"))
-        assertEquals("A sala foi encerrada pelo proprietário.", Messages.errorMessageFor("room_deleted"))
+        assertEquals("Você foi bloqueado neste canal pelo proprietário.", Messages.errorMessageFor("blocked"))
+        assertEquals("O canal foi encerrado pelo proprietário.", Messages.errorMessageFor("room_deleted"))
     }
 
     @Test

@@ -126,22 +126,13 @@ fun SettingsScreen(
                 .padding(horizontal = 18.dp),
         ) {
             Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconActionButton(
-                    icon = Icons.Rounded.ArrowBack,
-                    contentDescription = "Voltar",
-                    onClick = onBack,
-                    background = Surface2,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Configurações",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Cream,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 21.sp,
-                )
-            }
+            Text(
+                text = "Configurações",
+                style = MaterialTheme.typography.titleLarge,
+                color = Cream,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+            )
 
             Spacer(Modifier.height(sectionGap))
             CompactLabel("Seu nome")
@@ -214,7 +205,7 @@ fun SettingsScreen(
                 )
                 ToggleCard(
                     title = "Sons da interface",
-                    subtitle = "PTT, entrar/sair, criar sala.",
+                    subtitle = "PTT, entrar/sair, criar canal.",
                     checked = state.uiSounds,
                     onChange = onUiSoundsChange,
                     modifier = Modifier.weight(1f),

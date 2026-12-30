@@ -613,6 +613,18 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun openChannelFromNotification() = openChannel()
 
     /** Foca uma aba de sala ativa sem encerrar as demais. */
+    fun setRoomMuted(key: String, muted: Boolean) {
+        binder?.setRoomMuted(key, muted)
+        SoundFeedback.play(UiSound.TAP)
+        _ui.update { ui ->
+            fun upd(ch: ChannelUiState) = if (ch.key == key) ch.copy(muted = muted) else ch
+            ui.copy(
+                channel = ui.channel?.let(::upd),
+                channels = ui.channels.map(::upd),
+            )
+        }
+    }
+
     fun selectActiveChannel(key: String) {
         val target = _ui.value.channels.firstOrNull { it.key == key } ?: return
         SoundFeedback.play(UiSound.TAP)

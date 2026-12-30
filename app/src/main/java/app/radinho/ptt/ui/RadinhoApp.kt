@@ -354,6 +354,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     onEnterAuto = { code -> startAutoChannel(code) },
                     update = state.update,
                     onDownloadUpdate = vm::downloadUpdate,
+                    onToggleRoomMuted = vm::setRoomMuted,
                 )
 
                 Screen.CHANNEL -> {
@@ -467,7 +468,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
             text = {
                 Column {
                     Text(
-                        "Defina seu nome antes de entrar nas salas. Ele aparece para os outros participantes.",
+                        "Defina seu nome antes de entrar nos canais. Ele aparece para os outros participantes.",
                         style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                         color = CreamMuted,
                     )

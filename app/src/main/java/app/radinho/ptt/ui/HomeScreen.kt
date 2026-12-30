@@ -55,6 +55,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
@@ -109,6 +111,9 @@ import app.radinho.ptt.ui.theme.OutlineDark
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
 import app.radinho.ptt.ui.theme.Surface3
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun HomeScreen(
@@ -128,6 +133,7 @@ fun HomeScreen(
     onEnterAuto: (String?) -> Unit,
     update: UpdateUi,
     onDownloadUpdate: () -> Unit,
+    onToggleRoomMuted: (String, Boolean) -> Unit,
 ) {
     val scrollState = rememberScrollState()
     var addingRoom by remember { mutableStateOf(false) }
@@ -325,6 +331,7 @@ fun HomeScreen(
                     isFocused = active.key == state.channel?.key,
                     onOpen = { onOpenChannel(active.key) },
                     onAskEnd = { confirmEndKey = active.key },
+                    onToggleMute = { onToggleRoomMuted(active.key, !active.muted) },
                 )
                 Spacer(Modifier.height(10.dp))
             }
@@ -362,7 +369,7 @@ fun HomeScreen(
     BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
         if (hasActive && !addingRoom && focusedActive != null) {
             PrimaryButton(
-                text = "Criar ou entrar em outra sala",
+                text = "Criar ou entrar em outro canal",
                 onClick = {
                     onRoomChange("")
                     addingRoom = true
@@ -400,11 +407,11 @@ fun HomeScreen(
                     modifier = Modifier.weight(1.2f),
                 )
                 Mode.WIFI -> {
-                    SecondaryButton("Entrar", onOpenWifiJoin, modifier = Modifier.weight(1f))
+                    SecondaryButton("Buscar canais", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
                     PrimaryButton("Abrir", onOpenWifiHost, modifier = Modifier.weight(1f))
                 }
                 Mode.BLUETOOTH -> {
-                    SecondaryButton("Entrar", onOpenBluetoothJoin, modifier = Modifier.weight(1f))
+                    SecondaryButton("Buscar canais", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
                     PrimaryButton("Abrir", onOpenBluetoothHost, modifier = Modifier.weight(1f))
                 }
             }
@@ -412,12 +419,12 @@ fun HomeScreen(
             when (effectiveMode) {
                 Mode.INTERNET -> {
                     SecondaryButton(
-                        text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
+                        text = if (state.savedRooms.isEmpty()) "Criar canal" else "Criar outra",
                         onClick = { onCreateRoom(Mode.INTERNET) },
                         modifier = Modifier.weight(1f),
                     )
                     PrimaryButton(
-                        text = if (complete) "Entrar na sala" else "Entrar",
+                        text = if (complete) "Entrar no canal" else "Entrar",
                         onClick = onEnterInternet,
                         enabled = complete,
                         modifier = Modifier.weight(1.2f),
@@ -425,23 +432,23 @@ fun HomeScreen(
                 }
                 Mode.AUTO -> {
                     SecondaryButton(
-                        text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
+                        text = if (state.savedRooms.isEmpty()) "Criar canal" else "Criar outra",
                         onClick = { onCreateRoom(Mode.AUTO) },
                         modifier = Modifier.weight(1f),
                     )
                     PrimaryButton(
-                        text = if (complete) "Entrar na sala" else "Entrar",
+                        text = if (complete) "Entrar no canal" else "Entrar",
                         onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
                         enabled = !partial,
                         modifier = Modifier.weight(1.2f),
                     )
                 }
                 Mode.WIFI -> {
-                    SecondaryButton("Entrar", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                    SecondaryButton("Buscar canais", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
                     PrimaryButton("Abrir canal", onOpenWifiHost, modifier = Modifier.weight(1f))
                 }
                 Mode.BLUETOOTH -> {
-                    SecondaryButton("Entrar", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                    SecondaryButton("Buscar canais", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
                     PrimaryButton("Abrir canal", onOpenBluetoothHost, modifier = Modifier.weight(1f))
                 }
             }
@@ -454,8 +461,8 @@ fun HomeScreen(
             containerColor = Surface1,
             titleContentColor = Cream,
             textContentColor = CreamMuted,
-            title = { Text("Sair da sala?") },
-            text = { Text("Você sairia desta sala e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, a sala continua ativa para elas.") },
+            title = { Text("Sair do canal?") },
+            text = { Text("Você sairia deste canal e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, o canal continua ativo para elas.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEndKey = null
@@ -548,6 +555,7 @@ private fun ActiveRoomCard(
     isFocused: Boolean,
     onOpen: () -> Unit,
     onAskEnd: () -> Unit,
+    onToggleMute: () -> Unit,
 ) {
     val session = channel.session
     val others = channel.peers.filter { it.id != session.myId }
@@ -558,7 +566,7 @@ private fun ActiveRoomCard(
         session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
         speaker != null -> "$speaker está falando"
         session.transmitting -> "Você está falando"
-        others.isEmpty() -> "Só você na sala"
+        others.isEmpty() -> "Só você no canal"
         else -> "${others.size + 1}/8 participantes"
     }
     val names = when {
@@ -577,29 +585,68 @@ private fun ActiveRoomCard(
         Mode.BLUETOOTH -> "Bluetooth"
     }
     val title = when {
-        !channel.room.isNullOrBlank() -> "Sala ${channel.room}"
+        !channel.room.isNullOrBlank() -> "Canal ${channel.room}"
         else -> transport
     }
+    val speakingNow = session.receiving || session.transmitting
+    val roomPulse by rememberInfiniteTransition(label = "roomPulse").animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(620, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "roomPulseAnim",
+    )
     val statusDot = when {
-        session.receiving || session.transmitting -> Mint
+        speakingNow -> Mint
         session.reconnecting || session.phase == ChannelPhase.CONNECTING || session.phase == ChannelPhase.WAITING -> Orange
         else -> Mint
     }
     val shape = RoundedCornerShape(22.dp)
-    val border = if (isFocused) Orange else OutlineDark
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            speakingNow -> Mint.copy(alpha = 0.45f + 0.55f * roomPulse)
+            isFocused -> Orange
+            else -> OutlineDark
+        },
+        animationSpec = tween(180),
+        label = "roomBorder",
+    )
+    val cardBrush = if (speakingNow) {
+        Brush.linearGradient(
+            listOf(
+                Mint.copy(alpha = 0.10f + 0.10f * roomPulse),
+                Surface1,
+            )
+        )
+    } else {
+        Brush.linearGradient(listOf(Surface2, Surface1))
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val s = if (speakingNow) 1f + 0.008f * roomPulse else 1f
+                scaleX = s
+                scaleY = s
+            }
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Surface2, Surface1)))
-            .border(if (isFocused) 1.5.dp else 1.dp, border, shape)
+            .background(cardBrush)
+            .border(if (speakingNow) 2.dp else if (isFocused) 1.5.dp else 1.dp, borderColor, shape)
             .padding(14.dp),
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(10.dp)
+                        .size(if (speakingNow) 12.dp else 10.dp)
+                        .graphicsLayer {
+                            if (speakingNow) {
+                                scaleX = 0.9f + 0.35f * roomPulse
+                                scaleY = 0.9f + 0.35f * roomPulse
+                            }
+                        }
                         .background(statusDot, CircleShape)
                 )
                 Spacer(Modifier.width(9.dp))
@@ -624,18 +671,33 @@ private fun ActiveRoomCard(
                             )
                         }
                     }
-                    Text(
-                        text = "$transport · ${if (session.phase == ChannelPhase.WAITING) "aguardando" else info}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (session.receiving || session.transmitting) Mint else CreamMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (speakingNow) {
+                            RoomSpeakingBars(color = Mint, phase = roomPulse)
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        Text(
+                            text = "$transport · ${if (session.phase == ChannelPhase.WAITING) "aguardando" else info}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (speakingNow) Mint else CreamMuted,
+                            fontWeight = if (speakingNow) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                IconActionButton(
+                    icon = if (channel.muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    contentDescription = if (channel.muted) "Reativar som do canal" else "Silenciar canal temporariamente",
+                    onClick = onToggleMute,
+                    background = if (channel.muted) OrangeSoft else Surface2,
+                    tint = if (channel.muted) Orange else CreamMuted,
+                    size = 38.dp,
+                )
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = names,
+                text = if (channel.muted) "Silenciado · $names" else names,
                 style = MaterialTheme.typography.bodySmall,
                 color = CreamMuted,
                 maxLines = 2,
@@ -649,11 +711,32 @@ private fun ActiveRoomCard(
                     modifier = Modifier.weight(1f),
                 )
                 PrimaryButton(
-                    text = if (isFocused) "Voltar ao canal" else "Abrir sala",
+                    text = if (isFocused) "Voltar ao canal" else "Abrir canal",
                     onClick = onOpen,
                     modifier = Modifier.weight(1.3f),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RoomSpeakingBars(color: Color, phase: Float) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        repeat(4) { i ->
+            val p = (i / 4f) + phase * 0.5f
+            val amp = 0.35f + 0.65f * abs(sin(p * PI)).toFloat()
+            Box(
+                Modifier
+                    .size(width = 3.dp, height = 13.dp)
+                    .graphicsLayer {
+                        scaleY = amp
+                    }
+                    .background(color, RoundedCornerShape(3.dp))
+            )
         }
     }
 }
@@ -764,7 +847,7 @@ private fun AutoPanel(
             )
             if (state.roomInput.isEmpty()) {
                 Text(
-                    text = "Sem código: entra na sala aberta do Automático.",
+                    text = "Sem código: entra no canal aberto do Automático.",
                     style = MaterialTheme.typography.bodySmall,
                     color = CreamMuted,
                 )
@@ -828,15 +911,15 @@ private fun RoomPicker(
 ) {
     val complete = state.roomInput.length == 6
     Text(
-        text = if (optional) "Sala (opcional)" else "Sala",
+        text = if (optional) "Canal (opcional)" else "Canal",
         style = MaterialTheme.typography.titleMedium,
         color = Cream,
     )
     Text(
         text = if (optional) {
-            "Digite o código, escolha uma sala criada ou crie outra."
+            "Digite o código, escolha um canal criado ou crie outro."
         } else {
-            "Digite o código de 6 dígitos ou crie uma sala."
+            "Digite o código de 6 dígitos ou crie um canal."
         },
         style = MaterialTheme.typography.bodySmall,
         color = CreamMuted,
@@ -855,7 +938,7 @@ private fun RoomPicker(
     }
     if (state.savedRooms.isNotEmpty()) {
         Text(
-            text = "Minhas salas",
+            text = "Meus canais",
             style = MaterialTheme.typography.labelMedium,
             color = CreamMuted,
         )
@@ -870,7 +953,7 @@ private fun RoomPicker(
                     modifier = Modifier
                         .clickable(role = Role.Button) { onSelectRoom(room.code) }
                         .semantics {
-                            contentDescription = "Sala ${room.code}, modo ${room.mode.title}"
+                            contentDescription = "Canal ${room.code}, modo ${room.mode.title}"
                         },
                     shape = RoundedCornerShape(50),
                     color = if (selected) OrangeSoft else Surface1,

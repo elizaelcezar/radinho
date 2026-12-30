@@ -6,7 +6,7 @@ data class PeerInfo(val id: Int, val name: String)
 /** Mensagens cliente → hub/servidor. */
 sealed interface ClientMessage {
     data class Hello(val v: Int, val id: Int?, val name: String, val room: String?) : ClientMessage
-    /** Define o destinatário do áudio direto (0 limpa e volta a falar para a sala). */
+    /** Define o destinatário do áudio direto (0 limpa e volta a falar para o canal). */
     data class DirectTarget(val v: Int, val to: Int) : ClientMessage
     /** Atualiza o nome exibido sem sair da sala. */
     data class Rename(val v: Int, val name: String) : ClientMessage
@@ -170,10 +170,10 @@ object Messages {
         "bad_room" -> "Código de canal inválido."
         "room_full" -> "Canal cheio (máximo 8 pessoas)."
         "bad_hello" -> "Não foi possível entrar no canal."
-        "kicked" -> "Você foi removido da sala pelo proprietário."
-        "blocked" -> "Você foi bloqueado nesta sala pelo proprietário."
-        "room_deleted" -> "A sala foi encerrada pelo proprietário."
-        "not_owner" -> "Apenas o proprietário da sala pode fazer isso."
+        "kicked" -> "Você foi removido do canal pelo proprietário."
+        "blocked" -> "Você foi bloqueado neste canal pelo proprietário."
+        "room_deleted" -> "O canal foi encerrado pelo proprietário."
+        "not_owner" -> "Apenas o proprietário do canal pode fazer isso."
         else -> serverMessage.takeIf { it.isNotBlank() } ?: "Não foi possível entrar no canal."
     }
 

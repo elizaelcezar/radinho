@@ -184,7 +184,7 @@ fun WifiJoinSheet(
             }
             Spacer(Modifier.height(10.dp))
             SecondaryButton(
-                text = "Buscar novamente",
+                text = "Buscar canais",
                 onClick = onDiscover,
                 enabled = !state.discovery.searching,
                 icon = Icons.Rounded.Refresh,
@@ -309,7 +309,7 @@ fun BluetoothJoinSheet(
                     icon = Icons.Rounded.BluetoothSearching,
                 )
                 SecondaryButton(
-                    text = "Atualizar lista",
+                    text = "Buscar canais",
                     onClick = onRefresh,
                     icon = Icons.Rounded.Refresh,
                 )

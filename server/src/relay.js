@@ -493,7 +493,7 @@ export function createRelayServer(options = {}) {
       room: null,
       id: 0,
       name: '',
-      // Destino de áudio direto (tipo 0x03); null = falar para a sala toda.
+      // Destino de áudio direto (tipo 0x03); null = falar para o canal toda.
       dmTarget: null,
       helloTimer: null,
       lastBusyAt: -Infinity,
@@ -650,7 +650,7 @@ export function createRelayServer(options = {}) {
     const room = conn.room;
     if (!room || conn.closing) return;
     if (room.ownerId !== conn.id) {
-      sendJsonTo(conn, { t: 'error', v: 1, code: 'not_owner', message: 'Apenas o proprietário da sala pode fazer isso' });
+      sendJsonTo(conn, { t: 'error', v: 1, code: 'not_owner', message: 'Apenas o proprietário do canal pode fazer isso' });
       return;
     }
     if (msg.v !== 1 || !Number.isInteger(msg.target) || msg.target < 1 || msg.target > 65535 || msg.target === conn.id) {
@@ -664,9 +664,9 @@ export function createRelayServer(options = {}) {
     if (block) {
       room.blockedIds.add(target.id);
       room.blockedNames.add(target.name);
-      fail(target, 'blocked', 'Você foi bloqueado nesta sala pelo proprietário');
+      fail(target, 'blocked', 'Você foi bloqueado neste canal pelo proprietário');
     } else {
-      fail(target, 'kicked', 'Você foi removido da sala pelo proprietário');
+      fail(target, 'kicked', 'Você foi removido do canal pelo proprietário');
     }
   }
 
@@ -674,7 +674,7 @@ export function createRelayServer(options = {}) {
     const room = conn.room;
     if (!room || conn.closing) return;
     if (room.ownerId !== conn.id) {
-      sendJsonTo(conn, { t: 'error', v: 1, code: 'not_owner', message: 'Apenas o proprietário da sala pode fazer isso' });
+      sendJsonTo(conn, { t: 'error', v: 1, code: 'not_owner', message: 'Apenas o proprietário do canal pode fazer isso' });
       return;
     }
     if (msg.v !== 1) return;
@@ -686,7 +686,7 @@ export function createRelayServer(options = {}) {
     room.deleted = true;
     rooms.delete(room.code);
     for (const c of [...room.clients.values()]) {
-      fail(c, 'room_deleted', 'A sala foi encerrada pelo proprietário');
+      fail(c, 'room_deleted', 'O canal foi encerrado pelo proprietário');
     }
   }
 
@@ -745,7 +745,7 @@ export function createRelayServer(options = {}) {
 
     let room = rooms.get(roomCode);
     if (room && (room.blockedIds.has(id) || room.blockedNames.has(name))) {
-      fail(conn, 'blocked', 'Você foi bloqueado nesta sala pelo proprietário');
+      fail(conn, 'blocked', 'Você foi bloqueado neste canal pelo proprietário');
       return;
     }
     if (!room && rooms.size >= maxRooms) {

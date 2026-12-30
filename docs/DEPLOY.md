@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.4/Radinho-1.4.4.apk> |
-| SHA-256 do APK | `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.5/Radinho-1.4.5.apk> |
+| SHA-256 do APK | `673e1f676fbee276cbe1b1d58072e462a3ddac0f3de488800fff29240a55cca8` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -154,6 +154,16 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   SHA-256 `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57`, release `v1.4.4` com asset `Radinho-1.4.4.apk`.
 - Correção no updater: adiciona `?download=1` à URL do asset para evitar cache
   404 de borda do GitHub logo após publicar; mesmas novidades da 1.4.3.
+
+## 4.7 Publicação 1.4.5 (cartões/carrossel, mute por sala, Buscar canais e terminologia)
+
+- APK `1.4.5` (`versionCode 10`) assinado v2 (`CN=Radinho`), 11.873.167 bytes,
+  SHA-256 `673e1f676fbee276cbe1b1d58072e462a3ddac0f3de488800fff29240a55cca8`, release `v1.4.5` com asset `Radinho-1.4.5.apk`.
+- Cartões de participantes fixos, carrossel horizontal com rolagem automática
+  até o falante, efeitos de conversa ativa e mute por sala na Home; botões
+  “Buscar canais” para Wi‑Fi/Bluetooth (Internet privado por código);
+  terminologia unificada para canal/canais.
+- Relay 1.2.0 redeployado com as mensagens de erro também em “canal”.
 
 ## 5. Segurança e operação
 

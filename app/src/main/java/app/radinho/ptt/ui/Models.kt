@@ -57,6 +57,8 @@ data class ChannelUiState(
     val transport: Mode? = null,
     /** Aviso transitório do Automático, ex. "Trocando para Wi-Fi local…". */
     val autoStatus: String? = null,
+    /** true quando o usuário silenciou esta sala temporariamente na Home. */
+    val muted: Boolean = false,
 ) {
     val peers: List<PeerInfo> get() = session.peers
     val others: List<PeerInfo> get() = session.others

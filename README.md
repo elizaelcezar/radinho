@@ -39,7 +39,23 @@ reconexão breve e explícita (“Trocando para…”).
   (reforço de graves/presença e corte de região encaixotada) e EQ de reprodução
   + nivelador/limitador suave, com captura em `VOICE_RECOGNITION`. O ganho é
   controlado para não estourar nem levantar chiado no silêncio.
-- **Áudio direto para uma pessoa**: na tela do canal, os participantes
+- **Salas ativas com efeito ao vivo**: na Home, o cartão da sala que está
+  recebendo/transmitindo ganha brilho e borda menta pulsantes, ponto animado e
+  barras de voz; as demais ficam discretas.
+- **Terminologia “canal”**: toda a interface e mensagens usam **canal/canais**
+  (criar canal, entrar no canal, meus canais, excluir canal, sair do canal).
+- **Buscar canais (somente Wi‑Fi local/Bluetooth)**: botões explícitos
+  **Buscar canais** (com lupa) na Home para Wi‑Fi local e Bluetooth, e dentro
+  das telas de entrada locais para buscar/atualizar a lista sob demanda. Salas
+  de Internet (código de 6 dígitos) são privadas e **não** aparecem em busca:
+  só entram quem digitar o código.
+- **Carrossel de participantes**: a fileira de usuários vira um carrossel
+  horizontal de uma linha (altura fixa) — o layout nunca cresce nem esconde
+  botões com até 8 pessoas, e o carrossel rola sozinho até quem está falando.
+- **Cartões de participantes estáveis**: os cartões têm tamanho fixo; ao
+  selecionar privado ou quando alguém fala, o conteúdo/ícones mudam no mesmo
+  espaço sem redimensionar nem trocar de linha. **Áudio direto para uma
+  pessoa**: na tela do canal, os participantes
   aparecem em botões maiores e animados; toque em um deles para falar **só com
   ele** (áudio `0x03` roteado apenas ao destino); toque em **Todos** para voltar
   à sala. Um selo e o botão de falar deixam explícito quando está “para todos”
@@ -157,16 +173,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.4.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.4/Radinho-1.4.4.apk)
-  (também disponível em `/workspace/Radinho-1.4.4.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.5.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.5/Radinho-1.4.5.apk)
+  (também disponível em `/workspace/Radinho-1.4.5.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57`.
+- SHA-256 do APK final: `673e1f676fbee276cbe1b1d58072e462a3ddac0f3de488800fff29240a55cca8`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.4` (versionCode 9) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.5` (versionCode 10) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -174,7 +190,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.4.apk`.
+`adb install Radinho-1.4.5.apk`.
 
 ## Como usar
 

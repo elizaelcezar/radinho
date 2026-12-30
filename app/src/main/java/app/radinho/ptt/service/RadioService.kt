@@ -77,6 +77,7 @@ class RadioService : Service() {
     }
 
     private val slots = LinkedHashMap<String, Slot>()
+    private val mutedKeys = HashSet<String>()
     private var focusedKey: String? = null
     private var audioSilenced = false
 
@@ -118,6 +119,7 @@ class RadioService : Service() {
         fun deleteRoom() = this@RadioService.deleteRoom()
         fun leaveChannel(key: String? = null) = this@RadioService.leaveChannel(key)
         fun selectChannel(key: String?) = this@RadioService.selectChannel(key)
+        fun setRoomMuted(key: String, muted: Boolean) = this@RadioService.setRoomMuted(key, muted)
     }
 
     private val binder = LocalBinder()
@@ -223,10 +225,26 @@ class RadioService : Service() {
     }
 
     fun selectChannel(key: String?) {
-        if (key == null || slots[key] == null) return
-        if (focusedKey == key) return
+        val slot = key?.let { slots[it] } ?: return
+        // Ao entrar na sala, o silenciamento temporário é desfeito.
+        mutedKeys.remove(slot.key)
+        if (slot.info.muted) slot.info = slot.info.copy(muted = false)
+        if (focusedKey == slot.key) {
+            applyPlaybackMutes()
+            publishState()
+            return
+        }
         stopTalking()
-        focusedKey = key
+        focusedKey = slot.key
+        applyPlaybackMutes()
+        publishState()
+    }
+
+    fun setRoomMuted(key: String, muted: Boolean) {
+        val slot = slots[key] ?: return
+        if (muted) mutedKeys.add(key) else mutedKeys.remove(key)
+        slot.info = slot.info.copy(muted = muted)
+        if (muted && focusedKey == key) stopTalking()
         applyPlaybackMutes()
         publishState()
     }
@@ -234,6 +252,7 @@ class RadioService : Service() {
     fun leaveChannel(key: String? = null) {
         val target = key ?: focusedKey ?: return
         val slot = slots.remove(target) ?: return
+        mutedKeys.remove(target)
         cleanupSlot(slot)
         if (slots.isEmpty()) {
             focusedKey = null
@@ -249,7 +268,7 @@ class RadioService : Service() {
 
     private fun applyPlaybackMutes() {
         slots.values.forEach { slot ->
-            val muted = audioSilenced || slot.key != focusedKey
+            val muted = audioSilenced || slot.key != focusedKey || slot.key in mutedKeys
             runCatching { slot.session?.setPlaybackMuted(muted) }
             runCatching { slot.autoController?.setPlaybackMuted(muted) }
         }
@@ -261,11 +280,16 @@ class RadioService : Service() {
 
     private fun focusExisting(key: String): Boolean {
         val slot = slots[key] ?: return false
+        mutedKeys.remove(key)
+        if (slot.info.muted) slot.info = slot.info.copy(muted = false)
         if (focusedKey != key) {
             stopTalking()
             focusedKey = key
             applyPlaybackMutes()
             publishState(clearNotice = true)
+        } else {
+            applyPlaybackMutes()
+            publishState()
         }
         return true
     }
@@ -503,7 +527,7 @@ class RadioService : Service() {
 
     private fun onSlotAutoChannel(slot: Slot, channel: ChannelUiState) {
         if (slots[slot.key] !== slot) return
-        slot.info = channel.copy(key = slot.key)
+        slot.info = channel.copy(key = slot.key, muted = slot.key in mutedKeys)
         publishState()
     }
 
