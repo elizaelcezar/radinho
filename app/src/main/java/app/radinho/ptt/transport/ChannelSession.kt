@@ -564,7 +564,7 @@ class ChannelSession(
             delay(TICK_MS)
             if (closed) break
             val st = _state.value
-            if (st.receiving && clock() - lastRemoteAt > Messages.FLOOR_TIMEOUT_MS) {
+            if (st.receiving && clock() - lastRemoteAt > SPEECH_HANGOVER_MS) {
                 update { it.copy(receiving = false, receivingDirect = false, remoteSpeakerId = null) }
             }
         }
@@ -621,5 +621,7 @@ class ChannelSession(
         private const val TICK_MS = 60L
         private const val BUFFER_POOL = 8
         private const val SEND_QUEUE_CAPACITY = 12
+        // Tolerância de silêncio de rede antes de encerrar o turno visual/áudio (evita cortes por jitter).
+        private const val SPEECH_HANGOVER_MS = 800L
     }
 }

@@ -24,17 +24,18 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun queueIsBoundedTo120MillisAndDropsOldest() {
+    fun queueIsBoundedTo400MillisAndDropsOldest() {
         val queue = PlaybackQueue()
-        assertEquals(6, PlaybackQueue.DEFAULT_MAX_FRAMES)
-        assertEquals(120, PlaybackQueue.DEFAULT_MAX_FRAMES * PlaybackQueue.FRAME_MS)
-        for (i in 1..6) assertFalse(queue.offer(frame(i)))
-        assertEquals(6, queue.size)
-        // 7º quadro: backlog passaria de 120 ms, então o mais antigo (1) é descartado.
-        assertTrue(queue.offer(frame(7)))
-        assertEquals(6, queue.size)
-        val drained = (1..6).map { queue.poll()!![4].toInt() }
-        assertEquals(listOf(2, 3, 4, 5, 6, 7), drained)
+        val max = PlaybackQueue.DEFAULT_MAX_FRAMES
+        assertEquals(20, max)
+        assertEquals(400, max * PlaybackQueue.FRAME_MS)
+        for (i in 1..max) assertFalse(queue.offer(frame(i)))
+        assertEquals(max, queue.size)
+        // (max+1)º quadro: backlog passaria de 400 ms, então o mais antigo (1) é descartado.
+        assertTrue(queue.offer(frame(max + 1)))
+        assertEquals(max, queue.size)
+        val drained = (1..max).map { queue.poll()!![4].toInt() }
+        assertEquals((2..max + 1).toList(), drained)
         assertTrue(queue.isEmpty)
     }
 

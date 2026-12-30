@@ -360,8 +360,8 @@ class VoiceCaptureDsp(sampleRate: Int = 16000) {
         releaseMs = 250.0,
         gainAttackMs = 8.0,
         gainReleaseMs = 180.0,
-        gateThreshold = 0.018, // porta suave abaixo de ~-35 dBFS
-        gateFloor = 0.10,
+        gateThreshold = 0.012, // porta suave e mais gradual para não picotar fala baixa
+        gateFloor = 0.22,
     )
 
     @Synchronized
@@ -425,8 +425,8 @@ class VoicePlaybackDsp(sampleRate: Int = 16000) {
         releaseMs = 300.0,
         gainAttackMs = 10.0,
         gainReleaseMs = 220.0,
-        gateThreshold = 0.015,
-        gateFloor = 0.12,
+        gateThreshold = 0.010,
+        gateFloor = 0.22,
     )
 
     @Synchronized

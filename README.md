@@ -88,6 +88,12 @@ reconexão breve e explícita (“Trocando para…”).
 - **Conexão padrão inteligente**: com internet, o app usa o modo **Internet**
   e esconde os modos locais; sem internet, sugere automaticamente apenas as
   opções que funcionam offline (Automático/Wi‑Fi local/Bluetooth).
+- **Contra cortes em redes móveis (jitter)**: fila de reprodução ampliada para
+  ~400 ms (sem pré-buffer: o 1º quadro toca na hora), buffer de `AudioTrack`
+  mínimo de ~120 ms, tolerância de 800 ms antes de encerrar o turno de fala
+  (evita flush/“piscar” por rajadas de 4G) e fila de saída WebSocket de 8 KB;
+  porta de ruído mais gradual para não picotar fala baixa. Continua ao vivo,
+  sem gravar/reenviar a frase depois.
 - **Baixa latência**: captura e reprodução em modo de baixa latência, buffers
   pequenos, `TCP_NODELAY`, WebSocket sem compressão extra, fila curta que
   descarta áudio atrasado, backpressure no hub local e liberação do canal em
@@ -214,16 +220,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.11.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.11/Radinho-1.4.11.apk)
-  (também disponível em `/workspace/Radinho-1.4.11.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.12.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.12/Radinho-1.4.12.apk)
+  (também disponível em `/workspace/Radinho-1.4.12.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e`.
+- SHA-256 do APK final: `2d9668e3dbd3e242b0ad447ba28f4e3d5ddf6c44ef5e9489f436d2353c15ba91`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.11` (versionCode 16) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.12` (versionCode 17) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -231,7 +237,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.11.apk`.
+`adb install Radinho-1.4.12.apk`.
 
 ## Como usar
 

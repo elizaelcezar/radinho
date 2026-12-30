@@ -12,7 +12,7 @@ import app.radinho.ptt.protocol.AudioPacket
 object AudioBufferPolicy {
     const val FRAME_SAMPLES = AudioPacket.ULAW_SAMPLES // 320 amostras = 20 ms a 16 kHz
     const val FRAME_BYTES_PCM16 = FRAME_SAMPLES * 2 // 640 bytes por quadro
-    const val PLAYBACK_MIN_FRAMES = 4 // ~80 ms
+    const val PLAYBACK_MIN_FRAMES = 6 // ~120 ms (absorve jitter de 4G sem cortar)
     const val CAPTURE_MIN_FRAMES = 8 // ~160 ms
 
     fun playbackBufferBytes(minBufferBytes: Int): Int {

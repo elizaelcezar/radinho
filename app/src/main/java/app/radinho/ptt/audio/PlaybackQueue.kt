@@ -2,7 +2,7 @@ package app.radinho.ptt.audio
 
 /**
  * Fila curta de reprodução (lógica pura, testável em JVM).
- * Mantém no máximo [maxFrames] quadros (padrão 6 = 120 ms); ao lotar, descarta o mais antigo
+ * Mantém no máximo [maxFrames] quadros (padrão 20 = 400 ms); ao lotar, descarta o mais antigo
  * para voltar ao tempo real em vez de acumular atraso.
  */
 class PlaybackQueue(val maxFrames: Int = DEFAULT_MAX_FRAMES) {
@@ -28,6 +28,6 @@ class PlaybackQueue(val maxFrames: Int = DEFAULT_MAX_FRAMES) {
 
     companion object {
         const val FRAME_MS = 20
-        const val DEFAULT_MAX_FRAMES = 6 // ~120 ms
+        const val DEFAULT_MAX_FRAMES = 20 // ~400 ms para absorver rajadas/jitter sem cortar a fala
     }
 }

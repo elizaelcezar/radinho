@@ -224,6 +224,6 @@ class WebSocketTransport(private val url: String) : ClientTransport {
     }
 
     companion object {
-        const val MAX_QUEUE_BYTES = 4096L
+        const val MAX_QUEUE_BYTES = 8192L
     }
 }

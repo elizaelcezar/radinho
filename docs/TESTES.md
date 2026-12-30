@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.4.11
+# Testes e QA — Radinho 1.4.12
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -11,7 +11,7 @@ depende de aparelhos físicos.
 | Servidor relay (`server/`) | **43/43 testes** de integração passando (inclui `dm`/`0x03`, isolamento de salas e proprietário `kick`/`block`/`delete`); `npm audit --omit=dev` sem vulnerabilidades; relay 1.2.0 |
 | App Android — testes JVM | **97/97 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, proprietário, updater e contatos |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
-| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.11 assinado v2 (`CN=Radinho`) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.12 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -138,13 +138,13 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
 - **Lint:** 0 erros; 19 warnings (dependências mais novas, `UseKtx`,
   `UnusedResources`, `InlinedApi` de FGS, `DataExtractionRules`,
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
-- **APK 1.4.11:** `app/build/outputs/apk/release/app-release.apk` (cópia em
-  `/workspace/Radinho-1.4.11.apk`) — **11.889.563 bytes**, SHA-256
-  `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e`
+- **APK 1.4.12:** `app/build/outputs/apk/release/app-release.apk` (cópia em
+  `/workspace/Radinho-1.4.12.apk`) — **11.889.559 bytes**, SHA-256
+  `2d9668e3dbd3e242b0ad447ba28f4e3d5ddf6c44ef5e9489f436d2353c15ba91`
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 16, versionName 1.4.11, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 17, versionName 1.4.12, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -600,8 +600,8 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.4.11` com o asset `Radinho-1.4.11.apk`
-  (<https://github.com/elizaelcezar/radinho/releases/download/v1.4.11/Radinho-1.4.11.apk>)
+  release `v1.4.12` com o asset `Radinho-1.4.12.apk`
+  (<https://github.com/elizaelcezar/radinho/releases/download/v1.4.12/Radinho-1.4.12.apk>)
   e releases anteriores preservadas.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em
   `server/`, contexto `/server`, porta interna 8080, healthcheck `/health`),
@@ -615,9 +615,9 @@ configurada em Configurações).
   `presence` (1 → 2), pacote de áudio de 325 B de A recebido por B em ~2 ms
   com `senderId` sobrescrito e sem eco, `ping`/`pong`, `/health` com
   `rooms:1, clients:2` e depois `rooms:0, clients:0`.
-- **APK padrão 1.4.11:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
+- **APK padrão 1.4.12:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
   embutido no build (servidor único oculto no app); testes 97/97, lint 0 erros;
-  assinatura v2 `CN=Radinho`; 11.889.563 bytes; SHA-256
-  `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e`.
+  assinatura v2 `CN=Radinho`; 11.889.559 bytes; SHA-256
+  `2d9668e3dbd3e242b0ad447ba28f4e3d5ddf6c44ef5e9489f436d2353c15ba91`.
   O teste de áudio real no aparelho com esse relay ainda depende de dois
   celulares físicos (roteiro na seção 8).
