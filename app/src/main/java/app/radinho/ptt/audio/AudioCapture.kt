@@ -54,11 +54,12 @@ class AudioCapture(private val context: Context) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) return false
-        // VOICE_RECOGNITION costuma entregar voz mais natural e sem o processamento agressivo
-        // de VOICE_COMMUNICATION; MIC e VOICE_COMMUNICATION ficam como fallback por aparelho.
-        val rec = createRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        // VOICE_COMMUNICATION é a fonte indicada para VoIP (AGC/NS de hardware moderados);
+        // VOICE_RECOGNITION e MIC ficam como fallback por aparelho. O DSP próprio continua
+        // cuidando do timbre e do piso de ruído.
+        val rec = createRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            ?: createRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             ?: createRecord(MediaRecorder.AudioSource.MIC)
-            ?: createRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
             ?: return false
         synchronized(recLock) {
             record = rec

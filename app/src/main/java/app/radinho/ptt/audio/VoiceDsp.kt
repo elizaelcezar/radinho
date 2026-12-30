@@ -237,6 +237,9 @@ private class SoftLeveler(
     releaseMs: Double,
     gainAttackMs: Double,
     gainReleaseMs: Double,
+    /** Porta de ruído suave: abaixo deste envelope o sinal é atenuado até [gateFloor]. */
+    private val gateThreshold: Double = 0.0,
+    private val gateFloor: Double = 1.0,
 ) {
     private val envAttack: Double
     private val envRelease: Double
@@ -292,7 +295,17 @@ private class SoftLeveler(
         if (!gain.isFinite()) gain = 1.0
         gain = gain.coerceIn(minGain, maxGain)
 
-        return softLimit(x * gain)
+        // Porta de ruído suave (por envelope de entrada, antes do ganho): reduz chiado/ruído
+        // de fundo sem cortar consoantes de fala normal.
+        val gate = if (gateThreshold > 0.0 && gateFloor < 1.0) {
+            val g = (envelope / gateThreshold).coerceIn(0.0, 1.0)
+            // Curva quadrática: fecha mais forte sobre ruído baixo e abre rápido na voz.
+            val shaped = g * g
+            gateFloor + (1.0 - gateFloor) * shaped
+        } else {
+            1.0
+        }
+        return softLimit(x * gain * gate)
     }
 
     private fun softLimit(y: Double): Double {
@@ -333,18 +346,22 @@ class VoiceCaptureDsp(sampleRate: Int = 16000) {
         Biquad.lowShelf(sr.toDouble(), 220.0, 2.8, 1.0),
         Biquad.peaking(sr.toDouble(), 480.0, -1.5, 1.0),
         Biquad.peaking(sr.toDouble(), 3000.0, 3.0, 1.0),
-        Biquad.highShelf(sr.toDouble(), 5500.0, 1.5, 1.0),
+        Biquad.highShelf(sr.toDouble(), 5500.0, 0.5, 1.0),
+        // Corta o topo (6,8–8 kHz), onde ficam chiado de microfone/codec, sem afetar voz.
+        Biquad.lowPass(sr.toDouble(), 6800.0, 0.7071067811865476),
     )
     private val leveler = SoftLeveler(
         sampleRate = sr,
-        targetLevel = 0.22, // ~-13 dBFS: nível consistente com margem para o codec
-        maxGain = 4.0, // ~+12 dB
+        targetLevel = 0.20,
+        maxGain = 2.5, // ~+8 dB (evita amplificar ruído de microfone em celulares ruidosos)
         minGain = 0.1,
-        noiseFloor = 0.003, // ~-50 dBFS: abaixo disso não amplifica chiado
+        noiseFloor = 0.004,
         attackMs = 5.0,
         releaseMs = 250.0,
         gainAttackMs = 8.0,
         gainReleaseMs = 180.0,
+        gateThreshold = 0.018, // porta suave abaixo de ~-35 dBFS
+        gateFloor = 0.10,
     )
 
     @Synchronized
@@ -395,18 +412,21 @@ class VoicePlaybackDsp(sampleRate: Int = 16000) {
         Biquad.lowShelf(sr.toDouble(), 200.0, 1.8, 1.0),
         Biquad.peaking(sr.toDouble(), 450.0, -1.0, 1.0),
         Biquad.peaking(sr.toDouble(), 2800.0, 2.0, 1.0),
-        Biquad.highShelf(sr.toDouble(), 6000.0, 1.0, 1.0),
+        Biquad.highShelf(sr.toDouble(), 5500.0, 0.5, 1.0),
+        Biquad.lowPass(sr.toDouble(), 6800.0, 0.7071067811865476),
     )
     private val leveler = SoftLeveler(
         sampleRate = sr,
-        targetLevel = 0.22,
-        maxGain = 3.0,
+        targetLevel = 0.20,
+        maxGain = 2.0,
         minGain = 0.1,
-        noiseFloor = 0.003,
+        noiseFloor = 0.004,
         attackMs = 8.0,
         releaseMs = 300.0,
         gainAttackMs = 10.0,
         gainReleaseMs = 220.0,
+        gateThreshold = 0.015,
+        gateFloor = 0.12,
     )
 
     @Synchronized

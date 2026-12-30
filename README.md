@@ -35,10 +35,15 @@ reconexão breve e explícita (“Trocando para…”).
 - **PTT instantâneo e fluido**: quadros de 20 ms (16 kHz, G.711 µ-law,
   128 kbit/s durante a fala), streaming quadro a quadro — o receptor começa a
   ouvir antes de o transmissor soltar o botão. Sem gravar-e-enviar.
-- **Voz clara, sem “som de lata”**: DSP no app com passa-altas, EQ de captura
-  (reforço de graves/presença e corte de região encaixotada) e EQ de reprodução
-  + nivelador/limitador suave, com captura em `VOICE_RECOGNITION`. O ganho é
-  controlado para não estourar nem levantar chiado no silêncio.
+- **Voz clara, sem “som de lata” nem chiado**: captura em
+  `VOICE_COMMUNICATION` (VoIP, com fallback `VOICE_RECOGNITION`/`MIC`), DSP de
+  captura com passa-altas, EQ de corpo/presença, passa-baixas em 6,8 kHz,
+  nivelador mais conservador (+8 dB máx.) e **porta de ruído suave**; na
+  reprodução, EQ complementar, passa-baixas e nivelador (+6 dB máx.) com porta
+  de ruído — reduzindo chiado/ruído de microfone em celulares ruidosos sem
+  estourar nem abaixar demais a voz. O mesmo processamento roda em qualquer
+  transporte (Wi‑Fi, Bluetooth, Automático e Internet); o relay só encaminha os
+  pacotes, sem gravar nem decodificar áudio.
 - **Salas ativas com efeito ao vivo**: na Home, o cartão da sala que está
   recebendo/transmitindo ganha brilho e borda menta pulsantes, ponto animado e
   barras de voz; as demais ficam discretas.
@@ -173,16 +178,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.5.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.5/Radinho-1.4.5.apk)
-  (também disponível em `/workspace/Radinho-1.4.5.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.6.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.6/Radinho-1.4.6.apk)
+  (também disponível em `/workspace/Radinho-1.4.6.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `673e1f676fbee276cbe1b1d58072e462a3ddac0f3de488800fff29240a55cca8`.
+- SHA-256 do APK final: `c0cf22da2e159898951cb5fa509ca90df307adc0c3022d2a467d215e22eb2cd5`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.5` (versionCode 10) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.6` (versionCode 11) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -190,7 +195,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.5.apk`.
+`adb install Radinho-1.4.6.apk`.
 
 ## Como usar
 

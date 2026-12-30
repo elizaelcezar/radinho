@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.5/Radinho-1.4.5.apk> |
-| SHA-256 do APK | `673e1f676fbee276cbe1b1d58072e462a3ddac0f3de488800fff29240a55cca8` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.6/Radinho-1.4.6.apk> |
+| SHA-256 do APK | `c0cf22da2e159898951cb5fa509ca90df307adc0c3022d2a467d215e22eb2cd5` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -164,6 +164,15 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   “Buscar canais” para Wi‑Fi/Bluetooth (Internet privado por código);
   terminologia unificada para canal/canais.
 - Relay 1.2.0 redeployado com as mensagens de erro também em “canal”.
+
+## 4.8 Publicação 1.4.6 (áudio mais limpo contra chiado)
+
+- APK `1.4.6` (`versionCode 11`) assinado v2 (`CN=Radinho`), 11.873.167 bytes,
+  SHA-256 `c0cf22da2e159898951cb5fa509ca90df307adc0c3022d2a467d215e22eb2cd5`, release `v1.4.6` com asset `Radinho-1.4.6.apk`.
+- DSP de captura/reprodução reforçado contra chiado: fonte
+  `VOICE_COMMUNICATION` (fallbacks), passa-baixas 6,8 kHz, high-shelf +0,5 dB,
+  ganhos máximos 2,5×/2,0× e porta de ruído suave quadrática; mesmo tratamento
+  em Wi‑Fi, Bluetooth, Automático e Internet (relay só encaminha).
 
 ## 5. Segurança e operação
 
