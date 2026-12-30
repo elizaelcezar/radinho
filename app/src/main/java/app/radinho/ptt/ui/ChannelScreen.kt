@@ -99,10 +99,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.radinho.ptt.protocol.PeerInfo
 import app.radinho.ptt.service.AutoPolicy
+import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.Dot
 import app.radinho.ptt.ui.components.IconActionButton
 import app.radinho.ptt.ui.components.PanelCard
 import app.radinho.ptt.ui.components.radinhoBackground
+import app.radinho.ptt.ui.components.SecondaryButton
 import app.radinho.ptt.ui.components.SectionLabel
 import app.radinho.ptt.ui.theme.Bg
 import app.radinho.ptt.ui.theme.Cream
@@ -185,70 +187,24 @@ fun ChannelScreen(
         val pttSize = if (compact) 160.dp else 200.dp
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconActionButton(
-                    icon = Icons.Rounded.ArrowBack,
-                    contentDescription = "Minimizar e continuar ouvindo",
-                    onClick = onMinimize,
-                    background = Surface1,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            ) {
+                Text(
+                    text = channel.mode.title.uppercase() + if (channel.isOwner) " · PROPRIETÁRIO" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Orange,
+                    letterSpacing = 1.2.sp,
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = channel.mode.title.uppercase() + if (channel.isOwner) " · PROPRIETÁRIO" else "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Orange,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Text(
-                        text = infoText,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Cream,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (topBarCopyText != null) {
-                    Spacer(Modifier.width(4.dp))
-                    IconActionButton(
-                        icon = Icons.Rounded.ContentCopy,
-                        contentDescription = copyDescription,
-                        onClick = { onCopy(topBarCopyText, copyMessage) },
-                        background = Surface1,
-                        tint = Orange,
-                    )
-                }
-                if (channel.isOwner) {
-                    Spacer(Modifier.width(2.dp))
-                    IconActionButton(
-                        icon = Icons.Rounded.Delete,
-                        contentDescription = "Excluir sala",
-                        onClick = {
-                            ownerConfirm = OwnerConfirmState(
-                                title = "Excluir sala?",
-                                text = "Todos os participantes serão desconectados e a sala será encerrada.",
-                                confirmLabel = "Excluir sala",
-                                action = onDeleteRoom,
-                            )
-                        },
-                        background = Surface2,
-                        tint = ErrorRed,
-                        size = 42.dp,
-                    )
-                }
-                Spacer(Modifier.width(2.dp))
-                TextButton(
-                    onClick = onEndChannel,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        text = "Encerrar",
-                        color = ErrorRed,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                Text(
+                    text = infoText,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Cream,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             // Enquanto o Automático procura alguém, não mostra chip de si mesmo nem "1/8".
@@ -356,7 +312,62 @@ fun ChannelScreen(
                 Spacer(Modifier.height(8.dp))
                 ChannelTabs(channels = channels, selectedKey = channel.key, onSelect = onSelectChannel)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
+        }
+        BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+            IconActionButton(
+                icon = Icons.Rounded.ArrowBack,
+                contentDescription = "Minimizar e continuar ouvindo",
+                onClick = onMinimize,
+                background = Surface2,
+                tint = Cream,
+                size = 52.dp,
+            )
+            if (copyText != null) {
+                IconActionButton(
+                    icon = Icons.Rounded.ContentCopy,
+                    contentDescription = copyDescription,
+                    onClick = { onCopy(copyText, copyMessage) },
+                    background = Surface2,
+                    tint = Orange,
+                    size = 52.dp,
+                )
+            }
+            if (channel.isOwner) {
+                TextButton(
+                    onClick = {
+                        ownerConfirm = OwnerConfirmState(
+                            title = "Excluir sala?",
+                            text = "Todos os participantes serão desconectados e a sala será encerrada.",
+                            confirmLabel = "Excluir sala",
+                            action = onDeleteRoom,
+                        )
+                    },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.heightIn(min = 46.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = ErrorRed,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Excluir", color = ErrorRed, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+            SecondaryButton(
+                text = "Encerrar",
+                onClick = {
+                    ownerConfirm = OwnerConfirmState(
+                        title = "Sair da sala?",
+                        text = "Você sairia desta sala e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, a sala continua ativa para elas.",
+                        confirmLabel = "Sair",
+                        action = onEndChannel,
+                    )
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
     ownerConfirm?.let { pending ->
@@ -828,7 +839,7 @@ private fun PeersFlow(
                             maxLines = 1,
                         )
                     }
-                    if (owner && !isSelf) {
+                    if (owner && !isSelf && direct) {
                         Spacer(Modifier.width(4.dp))
                         IconActionButton(
                             icon = Icons.Rounded.PersonRemove,
@@ -1141,24 +1152,15 @@ private fun ChannelBottomInfo(channel: ChannelUiState, onCopy: (String, String) 
         session.phase == ChannelPhase.WAITING && usesCode && !channel.room.isNullOrBlank() -> {
             PanelCard {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            SectionLabel("Código do canal")
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = channel.room.orEmpty(),
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 6.sp,
-                                color = Cream,
-                            )
-                        }
-                        IconActionButton(
-                            icon = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copiar código do canal",
-                            onClick = { onCopy(channel.room.orEmpty(), "Código copiado") },
-                            background = Surface2,
-                            tint = Orange,
+                    Column {
+                        SectionLabel("Código do canal")
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = channel.room.orEmpty(),
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 6.sp,
+                            color = Cream,
                         )
                     }
                     Spacer(Modifier.height(4.dp))
@@ -1173,29 +1175,17 @@ private fun ChannelBottomInfo(channel: ChannelUiState, onCopy: (String, String) 
         session.phase == ChannelPhase.WAITING && channel.isHost && channel.mode == Mode.WIFI -> {
             PanelCard {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            SectionLabel("Endereço do canal")
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = channel.hostAddress ?: "Abrindo…",
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Cream,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        val address = channel.hostAddress?.takeIf { it.contains(':') }
-                        if (address != null) {
-                            IconActionButton(
-                                icon = Icons.Rounded.ContentCopy,
-                                contentDescription = "Copiar endereço do canal",
-                                onClick = { onCopy(address, "Endereço copiado") },
-                                background = Surface2,
-                                tint = Orange,
-                            )
-                        }
+                    Column {
+                        SectionLabel("Endereço do canal")
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = channel.hostAddress ?: "Abrindo…",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Cream,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(

@@ -141,7 +141,7 @@ fun PrimaryButton(
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 60.dp)
             .shadow(
                 elevation = if (enabled) 14.dp else 0.dp,
                 shape = RoundedCornerShape(18.dp),
@@ -149,7 +149,7 @@ fun PrimaryButton(
                 ambientColor = Orange.copy(alpha = 0.45f),
                 spotColor = Orange.copy(alpha = 0.45f),
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Orange,
             contentColor = Bg,
@@ -179,8 +179,8 @@ fun SecondaryButton(
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        shape = RoundedCornerShape(18.dp),
+            .heightIn(min = 60.dp),
+        shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, if (enabled) OutlineDark else OutlineDark.copy(alpha = 0.5f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = Surface1,
@@ -302,7 +302,7 @@ fun BottomActionBar(
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Surface2, Surface1)))
             .border(1.dp, OutlineDark.copy(alpha = 0.9f), shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

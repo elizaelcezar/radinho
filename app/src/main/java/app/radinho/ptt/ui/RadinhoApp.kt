@@ -276,6 +276,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
             when (event) {
                 Lifecycle.Event.ON_STOP -> vm.onAppBackgrounded()
                 Lifecycle.Event.ON_RESUME -> {
+                    vm.refreshUpdateOnForeground()
                     if (currentJoinSheet == Mode.BLUETOOTH) vm.refreshPairedDevices()
                     // Voltou dos ajustes com as permissões concedidas: retoma a ação pendente.
                     val action = deniedAction
@@ -386,10 +387,8 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     state = state,
                     onBack = vm::closeSettings,
                     onNameChange = vm::updateName,
-                    onServerEdited = vm::clearServerError,
-                    onSaveServer = vm::saveServerUrl,
-                    onTestServer = vm::testServerConnection,
                     onTapToTalkChange = vm::setTapToTalk,
+                    onUiSoundsChange = vm::setUiSounds,
                     onCheckUpdate = { vm.checkForUpdate(manual = true) },
                     onDownloadUpdate = vm::downloadUpdate,
                 )

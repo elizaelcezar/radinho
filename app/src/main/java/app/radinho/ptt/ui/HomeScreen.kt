@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -88,7 +89,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.service.ChannelUiPolicy
 import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.IconActionButton
@@ -101,6 +101,7 @@ import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.theme.Bg
 import app.radinho.ptt.ui.theme.Cream
 import app.radinho.ptt.ui.theme.CreamMuted
+import app.radinho.ptt.ui.theme.ErrorRed
 import app.radinho.ptt.ui.theme.Mint
 import app.radinho.ptt.ui.theme.Orange
 import app.radinho.ptt.ui.theme.OrangeSoft
@@ -130,6 +131,7 @@ fun HomeScreen(
 ) {
     val scrollState = rememberScrollState()
     var addingRoom by remember { mutableStateOf(false) }
+    var confirmEndKey by remember { mutableStateOf<String?>(null) }
     val hasActive = state.channels.isNotEmpty()
     LaunchedEffect(hasActive) { if (!hasActive) addingRoom = false }
     val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
@@ -150,49 +152,73 @@ fun HomeScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         val brandPulse by rememberInfiniteTransition(label = "brandPulse").animateFloat(
-            initialValue = 0.96f,
-            targetValue = 1.06f,
+            initialValue = 0.90f,
+            targetValue = 1.14f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1800, easing = LinearEasing),
+                animation = tween(2100, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "brandGlow",
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
+        Box(Modifier.fillMaxWidth()) {
+            Column(
                 modifier = Modifier
-                    .size(40.dp)
-                    .graphicsLayer {
-                        scaleX = brandPulse
-                        scaleY = brandPulse
-                    }
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFFFAD34), Color(0xFFFF6800)))),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                RadioMark(modifier = Modifier.size(25.dp), color = Color(0xFF1B0E04), dotColor = Color(0xFF1B0E04))
+                Box(Modifier.size(98.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(96.dp)
+                            .graphicsLayer {
+                                scaleX = brandPulse
+                                scaleY = brandPulse
+                            }
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(Orange.copy(alpha = 0.34f), Orange.copy(alpha = 0.10f), Color.Transparent)
+                                ),
+                                CircleShape,
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(23.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFFFFAD34), Color(0xFFFF6800)))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RadioMark(modifier = Modifier.size(44.dp), color = Color(0xFF1B0E04), dotColor = Color(0xFF1B0E04))
+                    }
+                }
+                Text(
+                    text = "Radinho",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 29.sp,
+                    letterSpacing = (-1).sp,
+                    color = Cream,
+                )
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = "Radinho",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 23.sp,
-                color = Cream,
-            )
-            Spacer(Modifier.weight(1f))
             IconActionButton(
                 icon = Icons.Rounded.Settings,
                 contentDescription = "Configurações",
                 onClick = onOpenSettings,
                 background = Surface2,
+                modifier = Modifier.align(Alignment.TopEnd),
             )
         }
 
+        if (update.latest != null || update.downloading || update.error != null) {
+            Spacer(Modifier.height(10.dp))
+            UpdateBanner(update = update, onDownload = onDownloadUpdate)
+        }
+
         if (!hasActive) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = "Com quem você quer falar?",
                 style = MaterialTheme.typography.displaySmall.copy(fontSize = 29.sp, lineHeight = 34.sp),
@@ -200,15 +226,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (update.latest != null || update.downloading || update.error != null) {
-                Spacer(Modifier.height(14.dp))
-                UpdateBanner(
-                    update = update,
-                    onDownload = onDownloadUpdate,
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             // Com internet, o padrão é Internet e os modos locais ficam ocultos. Sem
             // internet, o app sugere apenas os modos que funcionam offline.
             if (state.online) {
@@ -299,18 +317,16 @@ fun HomeScreen(
                 }
             }
         } else {
-            // Com sala ativa: tela unificada; ações principais ficam na barra inferior.
-            Spacer(Modifier.height(14.dp))
-            ActiveChannelsCard(
-                channels = state.channels,
-                focusedKey = state.channel?.key,
-                onOpen = onOpenChannel,
-                onEnd = onEndChannel,
-            )
-
-            if (update.latest != null || update.downloading) {
-                Spacer(Modifier.height(12.dp))
-                UpdateBanner(update = update, onDownload = onDownloadUpdate)
+            // Com salas ativas: um cartão por sala (informações + Encerrar/Abrir no cartão).
+            Spacer(Modifier.height(12.dp))
+            state.channels.forEach { active ->
+                ActiveRoomCard(
+                    channel = active,
+                    isFocused = active.key == state.channel?.key,
+                    onOpen = { onOpenChannel(active.key) },
+                    onAskEnd = { confirmEndKey = active.key },
+                )
+                Spacer(Modifier.height(10.dp))
             }
 
             if (addingRoom) {
@@ -345,26 +361,14 @@ fun HomeScreen(
     }
     BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
         if (hasActive && !addingRoom && focusedActive != null) {
-            IconActionButton(
-                icon = Icons.Rounded.Add,
-                contentDescription = "Entrar em outra sala",
+            PrimaryButton(
+                text = "Criar ou entrar em outra sala",
                 onClick = {
                     onRoomChange("")
                     addingRoom = true
                 },
-                background = Surface2,
-                tint = Orange,
-                size = 54.dp,
-            )
-            SecondaryButton(
-                text = "Encerrar",
-                onClick = { onEndChannel(focusedActive.key) },
+                icon = Icons.Rounded.Add,
                 modifier = Modifier.weight(1f),
-            )
-            PrimaryButton(
-                text = "Voltar ao canal",
-                onClick = { onOpenChannel(focusedActive.key) },
-                modifier = Modifier.weight(1.3f),
             )
         } else if (hasActive && addingRoom) {
             SecondaryButton(
@@ -444,6 +448,29 @@ fun HomeScreen(
         }
     }
     }
+    confirmEndKey?.let { key ->
+        AlertDialog(
+            onDismissRequest = { confirmEndKey = null },
+            containerColor = Surface1,
+            titleContentColor = Cream,
+            textContentColor = CreamMuted,
+            title = { Text("Sair da sala?") },
+            text = { Text("Você sairia desta sala e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, a sala continua ativa para elas.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEndKey = null
+                    onEndChannel(key)
+                }) {
+                    Text("Sair", color = ErrorRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEndKey = null }) {
+                    Text("Cancelar", color = CreamMuted)
+                }
+            },
+        )
+    }
 }
 
 /** Cartão de nova versão com download/instalação do APK. */
@@ -515,94 +542,117 @@ private fun UpdateBanner(update: UpdateUi, onDownload: () -> Unit) {
 }
 
 /** Salas ativas: mostra todas conectadas, indica quem está falando e abre cada aba. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActiveChannelsCard(
-    channels: List<ChannelUiState>,
-    focusedKey: String?,
-    onOpen: (String) -> Unit,
-    onEnd: (String) -> Unit,
+private fun ActiveRoomCard(
+    channel: ChannelUiState,
+    isFocused: Boolean,
+    onOpen: () -> Unit,
+    onAskEnd: () -> Unit,
 ) {
-    val focused = channels.firstOrNull { it.key == focusedKey } ?: channels.lastOrNull() ?: return
-    val detail = if (channels.size > 1) {
-        "${channels.size} salas ativas · ${ChannelUiPolicy.bannerDetail(focused)}"
-    } else {
-        ChannelUiPolicy.bannerDetail(focused)
+    val session = channel.session
+    val others = channel.peers.filter { it.id != session.myId }
+    val speaker = channel.remoteSpeakerName
+    val info = when {
+        session.reconnecting -> "Tentando reconectar…"
+        session.phase == ChannelPhase.CONNECTING -> "Conectando…"
+        session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
+        speaker != null -> "$speaker está falando"
+        session.transmitting -> "Você está falando"
+        others.isEmpty() -> "Só você na sala"
+        else -> "${others.size + 1}/8 participantes"
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = Surface1,
-        border = BorderStroke(1.5.dp, Orange),
+    val names = when {
+        others.isEmpty() -> "Sem outros participantes"
+        else -> "Com: " + others.joinToString(", ") { it.name }
+    }
+    val transport = when (channel.mode) {
+        Mode.INTERNET -> "Internet"
+        Mode.AUTO -> when (channel.transport) {
+            Mode.WIFI -> "Automático · Wi-Fi local"
+            Mode.BLUETOOTH -> "Automático · Bluetooth"
+            Mode.INTERNET -> "Automático · Internet"
+            else -> "Automático"
+        }
+        Mode.WIFI -> "Wi-Fi local"
+        Mode.BLUETOOTH -> "Bluetooth"
+    }
+    val title = when {
+        !channel.room.isNullOrBlank() -> "Sala ${channel.room}"
+        else -> transport
+    }
+    val statusDot = when {
+        session.receiving || session.transmitting -> Mint
+        session.reconnecting || session.phase == ChannelPhase.CONNECTING || session.phase == ChannelPhase.WAITING -> Orange
+        else -> Mint
+    }
+    val shape = RoundedCornerShape(22.dp)
+    val border = if (isFocused) Orange else OutlineDark
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Surface2, Surface1)))
+            .border(if (isFocused) 1.5.dp else 1.dp, border, shape)
+            .padding(14.dp),
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(10.dp)
-                        .background(
-                            if (focused.session.reconnecting || focused.session.phase == ChannelPhase.CONNECTING) Orange else Mint,
-                            CircleShape,
+                        .background(statusDot, CircleShape)
+                )
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Cream,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = if (channels.size > 1) "${channels.size} salas ativas" else ChannelUiPolicy.BANNER_TITLE,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Cream,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = CreamMuted)
-            if (channels.size > 1) {
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                channels.forEach { channel ->
-                    val selected = channel.key == focused.key
-                    val speaking = channel.session.receiving || channel.session.transmitting
-                    Surface(
-                        modifier = Modifier
-                            .clickable(role = Role.Button) { onOpen(channel.key) }
-                            .semantics {
-                                contentDescription = "Abrir sala ${channel.tabLabel}" +
-                                    if (speaking) ", alguém falando" else ""
-                            },
-                        shape = RoundedCornerShape(50),
-                        color = if (selected) OrangeSoft else Surface2,
-                        border = BorderStroke(1.dp, if (selected) Orange else OutlineDark),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        when {
-                                            speaking -> Mint
-                                            selected -> Orange
-                                            else -> CreamMuted
-                                        },
-                                        CircleShape,
-                                    )
-                            )
-                            Spacer(Modifier.width(7.dp))
+                        if (channel.isOwner) {
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = channel.tabLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (selected) Orange else Cream,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                text = "PROPRIETÁRIO",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Orange,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
                             )
                         }
                     }
+                    Text(
+                        text = "$transport · ${if (session.phase == ChannelPhase.WAITING) "aguardando" else info}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (session.receiving || session.transmitting) Mint else CreamMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = names,
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton(
+                    text = "Encerrar",
+                    onClick = onAskEnd,
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryButton(
+                    text = if (isFocused) "Voltar ao canal" else "Abrir sala",
+                    onClick = onOpen,
+                    modifier = Modifier.weight(1.3f),
+                )
             }
         }
     }
@@ -632,7 +682,7 @@ private fun ModeCard(
     )
     Box(
         modifier = modifier
-            .heightIn(min = 92.dp)
+            .heightIn(min = 104.dp)
             .graphicsLayer {
                 scaleX = cardScale
                 scaleY = cardScale
@@ -652,8 +702,8 @@ private fun ModeCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(15.dp))
                     .background(
                         if (selected) {
                             Brush.linearGradient(listOf(Color(0xFFFFAD34), Color(0xFFFF6800)))
@@ -719,18 +769,6 @@ private fun AutoPanel(
                     color = CreamMuted,
                 )
             }
-            if (state.serverUrl.isBlank()) {
-                TextButton(
-                    onClick = onOpenSettings,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "Configurar internet",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CreamMuted,
-                    )
-                }
-            }
         }
     }
 }
@@ -761,19 +799,6 @@ private fun InternetPanel(
     onEnter: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    if (state.serverUrl.isBlank()) {
-        PanelCard {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Internet precisa de servidor",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Cream,
-                )
-                PrimaryButton(text = "Configurar", onClick = onOpenSettings)
-            }
-        }
-        return
-    }
     val complete = state.roomInput.length == 6
     PanelCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -784,7 +809,6 @@ private fun InternetPanel(
                 onSelectRoom = onSelectRoom,
                 onDone = { if (complete) onEnter() },
             )
-            ServerLine(state.serverUrl)
         }
     }
 }
@@ -865,36 +889,6 @@ private fun RoomPicker(
     }
 }
 
-@Composable
-fun ServerLine(serverUrl: String, modifier: Modifier = Modifier) {
-    val plaintext = ServerUrl.isPlaintext(serverUrl)
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .background(if (plaintext) Orange else Mint, RoundedCornerShape(50))
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = "Servidor: $serverUrl",
-                style = MaterialTheme.typography.bodySmall,
-                color = CreamMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (plaintext) {
-            Text(
-                text = "Sem TLS — use apenas em rede local",
-                style = MaterialTheme.typography.bodySmall,
-                color = Orange,
-            )
-        }
-    }
-}
-
-/** Campo de código de 6 dígitos com teclado numérico; teclas não numéricas são filtradas. */
 @Composable
 fun CodeInput(
     value: String,

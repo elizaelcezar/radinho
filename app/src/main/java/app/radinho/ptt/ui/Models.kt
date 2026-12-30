@@ -135,6 +135,7 @@ data class UiState(
     val name: String = "",
     val serverUrl: String = "",
     val tapToTalk: Boolean = false,
+    val uiSounds: Boolean = true,
     val roomInput: String = "",
     /** Salas criadas/entradas pelo usuário (código + modo de criação), persistentes no aparelho. */
     val savedRooms: List<SavedRoom> = emptyList(),

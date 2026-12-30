@@ -6,7 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,17 +57,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.radinho.ptt.BuildConfig
-import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.IconActionButton
-import app.radinho.ptt.ui.components.PrimaryButton
-import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.components.SecondaryButton
-import app.radinho.ptt.ui.components.SectionLabel
+import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.theme.Bg
 import app.radinho.ptt.ui.theme.Cream
 import app.radinho.ptt.ui.theme.CreamMuted
@@ -82,16 +79,14 @@ fun SettingsScreen(
     state: UiState,
     onBack: () -> Unit,
     onNameChange: (String) -> Unit,
-    onServerEdited: () -> Unit,
-    onSaveServer: (String) -> Boolean,
-    onTestServer: (String) -> Unit,
     onTapToTalkChange: (Boolean) -> Unit,
+    onUiSoundsChange: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
 ) {
-    var serverDraft by remember { mutableStateOf(state.serverUrl) }
-    var serverSaved by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var nameDraft by remember { mutableStateOf(state.name) }
+    var nameSavedTick by remember { mutableStateOf(false) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = Cream,
@@ -113,7 +108,7 @@ fun SettingsScreen(
     )
 
     val scroll = rememberScrollState()
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .radinhoBackground()
@@ -121,323 +116,325 @@ fun SettingsScreen(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(horizontal = 20.dp),
-    ) {
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconActionButton(
-                icon = Icons.Rounded.ArrowBack,
-                contentDescription = "Voltar",
-                onClick = onBack,
-                background = Surface1,
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "Configurações",
-                style = MaterialTheme.typography.titleLarge,
-                color = Cream,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-        SectionLabel("Seu nome")
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = state.name,
-            onValueChange = { onNameChange(it.take(20)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("Seu nome (aparece nas conversas)") },
-            shape = RoundedCornerShape(18.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        )
-
-        Spacer(Modifier.height(20.dp))
-        SectionLabel("Servidor de internet")
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = serverDraft,
-            onValueChange = {
-                serverDraft = it
-                serverSaved = false
-                onServerEdited()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text(ServerUrl.PLACEHOLDER) },
-            isError = state.serverError != null,
-            supportingText = state.serverError?.let { error -> { Text(error) } },
-            shape = RoundedCornerShape(18.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = {
-                if (onSaveServer(serverDraft)) {
-                    serverDraft = ServerUrl.normalize(serverDraft, BuildConfig.DEBUG) ?: serverDraft
-                    serverSaved = true
-                }
-            }),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SecondaryButton(
-                text = if (state.serverTest.testing) "Testando…" else "Testar",
-                onClick = { onTestServer(serverDraft) },
-                enabled = !state.serverTest.testing && serverDraft.isNotBlank(),
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = {
-                    if (onSaveServer(serverDraft)) {
-                        serverDraft = ServerUrl.normalize(serverDraft, BuildConfig.DEBUG) ?: serverDraft
-                        serverSaved = true
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 52.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Surface2,
-                    contentColor = Cream,
-                ),
-            ) {
-                Text("Salvar", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        if (state.serverTest.testing) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Mint, strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Testando…", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
-            }
-        } else if (state.serverTest.ok != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = state.serverTest.message.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (state.serverTest.ok) Mint else ErrorRed,
-            )
-        }
-        if (serverSaved && state.serverUrl.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text("Salvo", style = MaterialTheme.typography.bodySmall, color = Mint)
-        }
-        if (state.serverUrl.isNotBlank() && ServerUrl.isPlaintext(state.serverUrl)) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Sem TLS — use apenas em rede local",
-                style = MaterialTheme.typography.bodySmall,
-                color = Orange,
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-        SectionLabel("Fala")
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = Surface1,
-            border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.6f)),
+        val compact = maxHeight < 700.dp
+        val gap = if (compact) 6.dp else 10.dp
+        val sectionGap = if (compact) 10.dp else 16.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(horizontal = 18.dp),
         ) {
+            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconActionButton(
+                    icon = Icons.Rounded.ArrowBack,
+                    contentDescription = "Voltar",
+                    onClick = onBack,
+                    background = Surface2,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Configurações",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Cream,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                )
+            }
+
+            Spacer(Modifier.height(sectionGap))
+            CompactLabel("Seu nome")
+            Spacer(Modifier.height(gap))
+            OutlinedTextField(
+                value = nameDraft,
+                onValueChange = {
+                    nameDraft = it.take(20)
+                    nameSavedTick = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Seu nome (aparece nas conversas)") },
+                shape = RoundedCornerShape(16.dp),
+                colors = fieldColors,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    val clean = nameDraft.trim()
+                    if (clean.isNotEmpty() && clean != state.name) {
+                        onNameChange(clean)
+                        nameSavedTick = true
+                    }
+                }),
+            )
+            Spacer(Modifier.height(gap))
+            val cleanName = nameDraft.trim()
+            val hasNameChanges = cleanName != state.name
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = when {
+                        hasNameChanges && cleanName.isEmpty() -> "Digite um nome"
+                        hasNameChanges -> "Alteração não salva"
+                        state.name.isNotBlank() -> if (nameSavedTick) "Nome salvo ✓" else "Salvo: ${state.name}"
+                        else -> "Defina seu nome"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        hasNameChanges -> Orange
+                        state.name.isNotBlank() -> Mint
+                        else -> CreamMuted
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                CompactButton(
+                    text = "Salvar nome",
+                    onClick = {
+                        onNameChange(cleanName)
+                        nameSavedTick = true
+                    },
+                    enabled = cleanName.isNotEmpty() && hasNameChanges,
+                    primary = true,
+                )
+            }
+
+            Spacer(Modifier.height(sectionGap))
+            CompactLabel("Fala e sons")
+            Spacer(Modifier.height(gap))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToggleCard(
+                    title = "Toque para falar",
+                    subtitle = "Um toque inicia, outro para.",
+                    checked = state.tapToTalk,
+                    onChange = onTapToTalkChange,
+                    modifier = Modifier.weight(1f),
+                )
+                ToggleCard(
+                    title = "Sons da interface",
+                    subtitle = "PTT, entrar/sair, criar sala.",
+                    checked = state.uiSounds,
+                    onChange = onUiSoundsChange,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(sectionGap))
+            CompactLabel("Atualização")
+            Spacer(Modifier.height(gap))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = Surface1,
+                border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.75f)),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Versão ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Cream,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val latest = state.update.latest
+                            when {
+                                latest != null -> Text(
+                                    text = "Nova versão ${latest.version} disponível",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Mint,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                state.update.upToDate == true -> Text(
+                                    text = "Versão mais recente",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Mint,
+                                )
+                                state.update.error != null -> Text(
+                                    text = state.update.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ErrorRed,
+                                )
+                                state.update.checking -> Text(
+                                    text = "Verificando…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CreamMuted,
+                                )
+                                else -> Text(
+                                    text = "Toque para verificar",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CreamMuted,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = onCheckUpdate,
+                            enabled = !state.update.checking && !state.update.downloading,
+                            modifier = Modifier.heightIn(min = 40.dp),
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = Orange, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Verificar", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    val latest = state.update.latest
+                    if (latest != null) {
+                        Spacer(Modifier.height(4.dp))
+                        if (state.update.downloading) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    progress = { state.update.progress / 100f },
+                                    modifier = Modifier.size(16.dp),
+                                    color = Mint,
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Baixando… ${state.update.progress}%", style = MaterialTheme.typography.bodySmall, color = Mint)
+                            }
+                        } else {
+                            CompactButton(
+                                text = "Baixar e atualizar",
+                                onClick = onDownloadUpdate,
+                                icon = true,
+                                primary = true,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(sectionGap))
+            CompactLabel("Privacidade e bateria")
+            Spacer(Modifier.height(gap))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = Surface1,
+                border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.75f)),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Mint, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("O áudio não é gravado.", style = MaterialTheme.typography.bodySmall, color = Cream)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Manter ouvindo em segundo plano",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Cream,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                } catch (_: Exception) {
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 38.dp),
+                        ) {
+                            Text("Bateria", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Radinho ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted.copy(alpha = 0.75f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .toggleable(
-                        value = state.tapToTalk,
-                        role = Role.Switch,
-                        onValueChange = onTapToTalkChange,
-                    )
-                    .semantics(mergeDescendants = true) {}
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Toque para falar", style = MaterialTheme.typography.titleMedium, color = Cream)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "Toque para iniciar e parar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CreamMuted,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Switch(
-                    checked = state.tapToTalk,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Bg,
-                        checkedTrackColor = Orange,
-                        checkedBorderColor = Orange,
-                        uncheckedThumbColor = CreamMuted,
-                        uncheckedTrackColor = Surface2,
-                        uncheckedBorderColor = OutlineDark,
-                    ),
-                )
-            }
+                    .padding(bottom = 8.dp),
+            )
+            Spacer(Modifier.height(72.dp))
         }
-
-        Spacer(Modifier.height(24.dp))
-        SectionLabel("Atualização")
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = Surface1,
-            border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.6f)),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    text = "Versão instalada: ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Cream,
-                )
-                val latest = state.update.latest
-                if (latest != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Nova versão ${latest.version} disponível",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Mint,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Baixe o APK e confirme a instalação no Android.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CreamMuted,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (state.update.downloading) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                progress = { state.update.progress / 100f },
-                                modifier = Modifier.size(20.dp),
-                                color = Mint,
-                                strokeWidth = 2.5.dp,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "Baixando… ${state.update.progress}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Mint,
-                            )
-                        }
-                    } else {
-                        PrimaryButton(
-                            text = "Baixar e atualizar",
-                            onClick = onDownloadUpdate,
-                            icon = Icons.Rounded.Download,
-                        )
-                    }
-                } else if (state.update.upToDate == true) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Você está na versão mais recente.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Mint,
-                    )
-                }
-                if (state.update.error != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = state.update.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ErrorRed,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                SecondaryButton(
-                    text = if (state.update.checking) "Verificando…" else "Verificar atualização",
-                    onClick = onCheckUpdate,
-                    enabled = !state.update.checking && !state.update.downloading,
-                    icon = Icons.Rounded.SystemUpdate,
-                )
-            }
+        BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+            SecondaryButton(text = "Voltar", onClick = onBack)
         }
+    }
+}
 
-        Spacer(Modifier.height(24.dp))
-        SectionLabel("Privacidade")
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = Surface1,
-            border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.6f)),
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Lock,
-                    contentDescription = null,
-                    tint = Mint,
-                    modifier = Modifier.size(19.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = "O áudio não é gravado.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Cream,
-                )
-            }
+@Composable
+private fun CompactLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = CreamMuted,
+        letterSpacing = 1.sp,
+    )
+}
+
+@Composable
+private fun CompactButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+    icon: Boolean = false,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 52.dp),
+        shape = RoundedCornerShape(15.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (primary) Orange else Surface2,
+            contentColor = if (primary) Bg else Cream,
+            disabledContainerColor = Surface2,
+            disabledContentColor = CreamMuted,
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        if (icon) {
+            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
         }
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
 
-        Spacer(Modifier.height(24.dp))
-        SectionLabel("Bateria")
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = Surface1,
-            border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.6f)),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    text = "Mantenha o app em segundo plano para continuar ouvindo.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Cream,
-                )
-                Spacer(Modifier.height(12.dp))
-                SecondaryButton(
-                    text = "Configurações de bateria",
-                    onClick = {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                        } catch (_: Exception) {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                        }
-                    },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = "Radinho ${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.bodySmall,
-            color = CreamMuted.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
+@Composable
+private fun ToggleCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Surface1,
+        border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.75f)),
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 20.dp),
-        )
-        Spacer(Modifier.height(84.dp))
-    }
-    BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
-        SecondaryButton(text = "Voltar", onClick = onBack)
-    }
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = Cream, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp), color = CreamMuted, maxLines = 2)
+            Spacer(Modifier.height(4.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Bg,
+                    checkedTrackColor = Orange,
+                    checkedBorderColor = Orange,
+                    uncheckedThumbColor = CreamMuted,
+                    uncheckedTrackColor = Surface2,
+                    uncheckedBorderColor = OutlineDark,
+                ),
+            )
+        }
     }
 }

@@ -45,10 +45,12 @@ reconexão breve e explícita (“Trocando para…”).
   à sala. Um selo e o botão de falar deixam explícito quando está “para todos”
   (laranja) ou “privado” (azul, com cadeado). Se a pessoa sair, o envio direto
   é limpo (nunca cai para broadcast por engano).
-- **Home unificada com sala ativa**: depois de entrar, a primeira tela mostra
-  só o cartão da sala ativa (com “Voltar ao canal”, “Encerrar” e, se houver
-  mais de uma, as abas) e um botão discreto **Entrar em outra sala** que abre o
-  campo de código só quando você quiser — sem repetir modo, código e painel.
+- **Home com um cartão por sala ativa**: depois de entrar, cada sala ativa
+  aparece em seu próprio cartão com nome/código, modo/transporte, participantes
+  presentes, quem está falando e selo de proprietário; **Encerrar** e
+  **Abrir/Voltar ao canal** ficam dentro de cada cartão. A barra inferior fica
+  só com **Criar ou entrar em outra sala**, e o campo de código abre sob
+  demanda — sem repetir modo, código e painel.
 - **Várias salas ativas ao mesmo tempo**: cada sala fica conectada em uma aba
   própria na tela do canal; dá para receber de diferentes pessoas, alternar de
   aba sem encerrar as outras e encerrar só a sala em foco. As salas em segundo
@@ -91,12 +93,29 @@ reconexão breve e explícita (“Trocando para…”).
   dependência única `ws`, sem banco, sem gravação, logs sem PII, Dockerfile
   non-root com healthcheck.
 - **Botões ao alcance do polegar**: as ações principais e a navegação ficam
-  em uma **barra inferior fixa** — na Home (Criar/Entrar, Encerrar/Voltar ao
-  canal, + outra sala), em Configurações (Voltar) e as abas de salas na tela do
-  canal; o PTT continua grande na região inferior central.
+  em uma **barra inferior fixa em todas as telas** — Home (Criar/Entrar,
+  Encerrar/Voltar ao canal, + outra sala), Configurações (Voltar) e tela do
+  canal (Voltar/minimizar, copiar código/endereço, Excluir para o proprietário
+  e Encerrar com confirmação), além das abas de salas no rodapé; o topo do canal
+  fica só com o título/estado e o PTT continua grande na região inferior central.
+- **Sons da interface**: tons curtos e distintos para ações e eventos —
+  pressionar/soltar o PTT (agudo/grave), entrada de novo participante (chime
+  ascendente), saída, criação de sala (sequência 0‑1‑2), entrada em sala,
+  seleção de privado (duplo tom) × todos, sucesso/erro e toques de navegação.
+  Pode ser desligado em **Configurações → Fala → Sons da interface** (padrão
+  ligado); os sons usam `ToneGenerator` (sem arquivos extras).
+- **Configurações em uma tela**: nome, fala/sons, atualização e
+  privacidade/bateria em cartões compactos (dois switches lado a lado,
+  atualização em uma linha) para caber na tela sem precisar rolar. O servidor
+  de internet é único, embutido no APK, e não aparece nem pode ser alterado
+  pelo usuário.
 - **Detecção rápida de internet**: além dos callbacks de conectividade, o app
   revalida a rede a cada ~0,7 s e logo após a perda (150 ms/550 ms), sugerindo
   os modos locais quase imediatamente ao desligar Wi‑Fi/dados.
+- **Salvar nome com confirmação**: em Configurações o nome tem botão
+  **Salvar nome** e mensagens claras — **“Alteração não salva”**, **“Nome
+  salvo ✓”** / **“Salvo: Nome”** — para não deixar dúvida se a alteração foi
+  aplicada.
 - **Nome na primeira entrada**: no primeiro acesso o app pede **“Como você
   quer aparecer?”** antes de entrar em qualquer sala; sem nome válido o botão
   **Continuar** fica desabilitado e nenhum nome genérico é usado. O nome fica
@@ -106,15 +125,26 @@ reconexão breve e explícita (“Trocando para…”).
 - **Proprietário da sala**: o primeiro a entrar vira proprietário (o cargo
   transfere para o próximo ao sair). Na tela do canal ele vê **PROPRIETÁRIO** e
   pode **remover** um participante (kick), **bloquear** (não volta àquela sala
-  com o mesmo id/nome, em memória) ou **excluir a sala**, desconectando todos.
-  As ações pedem confirmação e funcionam no Automático local e na Internet.
+  com o mesmo id/nome, em memória) ou **excluir a sala** pelo botão vermelho
+  explícito **“Excluir sala”** na parte inferior da tela do canal,
+  desconectando todos. As ações pedem confirmação e funcionam no Automático
+  local e na Internet. **Encerrar/Sair** também abre confirmação informando que
+  você sairá da sala (e que ela continua para os demais, se houver).
 - **Atualização dentro do app**: o Radinho consulta a última release pública
-  no GitHub e, quando há um APK mais novo que a versão instalada, mostra um
-  cartão **“Nova versão X disponível”** na Home e em **Configurações →
-  Atualização**. O botão **Baixar e atualizar** baixa o APK para o
+  no GitHub ao abrir, ao voltar para o app (com intervalo mínimo de 60 s) e
+  quando a internet volta; assim que há um APK mais novo que o instalado,
+  mostra imediatamente no topo da Home o cartão **“Nova versão X disponível”**
+  (e também em **Configurações → Atualização**). O botão **Baixar e atualizar** baixa o APK para o
   armazenamento privado do app, mostra o progresso e abre o instalador do
   Android (o sistema pede a confirmação e, na primeira vez, a permissão para
   instalar apps desta origem). Também há o botão **Verificar atualização**.
+- **Ícone do app igual ao símbolo interno**: o ícone da tela inicial/launcher
+  agora usa o mesmo quadrado laranja em gradiente com as ondas de rádio
+  escuras do símbolo interno do Radinho.
+- **Logo central maior com brilho pulsante e botões grandes**: a Home abre
+  com o símbolo do Radinho centralizado e efeito de brilho; botões principais
+  têm 60 dp de altura, cartões de modo maiores e alvos de toque amplos em
+  todas as telas.
 - **Visual repaginado (minimalista)**: tema azul-escuro profundo com brilho
   radial laranja discreto, símbolo da marca com pulso suave, cartões de modo em
   gradiente, radar/órbitas animadas no botão de falar, barras de voz animadas e
@@ -127,16 +157,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.0/Radinho-1.4.0.apk)
-  (também disponível em `/workspace/Radinho-1.4.0.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.3.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.3/Radinho-1.4.3.apk)
+  (também disponível em `/workspace/Radinho-1.4.3.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f`.
+- SHA-256 do APK final: `44554a795735a920e54d28f1335502966a9431b0ce4c01bbd03fc94e7a72ea48`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.0` (versionCode 5) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.3` (versionCode 8) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -144,7 +174,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.0.apk`.
+`adb install Radinho-1.4.3.apk`.
 
 ## Como usar
 
@@ -204,14 +234,9 @@ os modos manuais se quiser controlar quem participa.
 
 ### Internet (grandes distâncias)
 
-1. **Este APK já vem com o servidor padrão configurado:**
-   `wss://radinho.168.138.247.146.sslip.io/ws` — relay público do Radinho
-   publicado no Dokploy (porta interna 8080, healthcheck `/health`, TLS
-   Let's Encrypt via Traefik). Não é preciso configurar nada. Se quiser usar
-   outro servidor, abra **Configurações**, preencha **Servidor de internet**,
-   salve e use **Testar conexão**; o endereço salvo tem prioridade sobre o
-   padrão do build. Aceita `wss://host/ws` ou `https://host` (vira
-   `wss://host/ws`); `ws://` só é aceito para rede local, com aviso “Sem TLS”.
+1. **O APK usa o servidor do Radinho já embutido** (relay público no Dokploy,
+   TLS via Traefik). O endereço não é exibido nem editável no app; não é
+   preciso configurar nada — basta digitar o código da sala e entrar.
 2. No modo **Internet** (ou em **Automático**), digite um código de 6 dígitos
    (ou toque em **Criar sala** / **Criar outra**) e **Entrar**. A outra pessoa
    digita o mesmo código e entra. Cada código é uma sala separada; você pode
@@ -425,7 +450,9 @@ npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
 
 ## Versão
 
-`1.4.0` — barra inferior de ações/navegação, detecção rápida de internet,
+`1.4.3` — sons personalizados de interface (PTT, entrada/saída, criar sala,
+privado × todos, avisos) com opção em Configurações, botão explícito **Excluir sala** e confirmação ao **Encerrar/Sair**,
+barra inferior de ações/navegação, detecção rápida de internet,
 fluxo obrigatório de nome na primeira entrada (sem nome genérico),
 proprietário da sala (remover/bloquear/excluir), visual minimalista repaginado com efeitos (fundo com brilho radial
 discreto, símbolo com pulso suave, cartões em gradiente, radar/órbitas

@@ -29,6 +29,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_TAP, false)
         set(value) = prefs.edit().putBoolean(KEY_TAP, value).apply()
 
+    /** Sons curtas de interface (PTT, entrada/saída, sala criada, privado etc.). */
+    var uiSounds: Boolean
+        get() = prefs.getBoolean(KEY_SOUNDS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SOUNDS, value).apply()
+
     /** Salas criadas pelo usuário (código + modo de criação; mais recentes por último, sem duplicatas). */
     var savedRooms: List<SavedRoom>
         get() = RoomBook.parse(prefs.getString(KEY_ROOMS, null))
@@ -50,6 +55,7 @@ class Prefs(context: Context) {
         private const val KEY_NAME = "name"
         private const val KEY_SERVER = "server_url"
         private const val KEY_TAP = "tap_to_talk"
+        private const val KEY_SOUNDS = "ui_sounds"
         private const val KEY_NODE = "auto_node"
         private const val KEY_ROOMS = "saved_rooms"
         const val MAX_UI_NAME = 20

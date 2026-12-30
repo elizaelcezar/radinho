@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.0/Radinho-1.4.0.apk> |
-| SHA-256 do APK | `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.3/Radinho-1.4.3.apk> |
+| SHA-256 do APK | `44554a795735a920e54d28f1335502966a9431b0ce4c01bbd03fc94e7a72ea48` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -134,6 +134,19 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   imediatamente sem internet.
 - Relay `1.2.0` redeployado com suporte a `{"t":"name"}` além de
   dono/kick/block/delete; healthcheck segue `version: 1.2.0`.
+
+## 4.5 Publicação 1.4.3 (sons, cartões por sala, logo/ícone, servidor oculto e confirmações)
+
+- APK `1.4.3` (`versionCode 8`) assinado v2 (`CN=Radinho`), 11.856.783 bytes,
+  SHA-256 `44554a795735a920e54d28f1335502966a9431b0ce4c01bbd03fc94e7a72ea48`, release `v1.4.3` com asset `Radinho-1.4.3.apk`.
+- Inclui: sons de interface personalizados e desligáveis, cartão por sala ativa
+  com informações e Encerrar/Abrir dentro do cartão, confirmação ao sair e ao
+  excluir/remover/bloquear, ícones de remover/bloquear só no participante
+  selecionado, logo central maior com efeitos, ícone do app igual ao símbolo
+  interno, Configurações compactas em uma tela, servidor único embutido oculto
+  (sem opção de alterar), cartão de atualização imediato no topo da Home e
+  botão Salvar nome com feedback.
+- Relay `1.2.0` inalterado nesta publicação (42/42 testes, com `name` ao vivo).
 
 ## 5. Segurança e operação
 

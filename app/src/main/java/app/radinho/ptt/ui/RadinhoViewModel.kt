@@ -54,6 +54,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var connectivityJob: Job? = null
+    private var lastUpdateCheckAt = 0L
 
     private val _ui = MutableStateFlow(
         UiState(
@@ -63,6 +64,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             name = prefs.name.take(Prefs.MAX_UI_NAME),
             serverUrl = RelayConfig.effectiveServer(prefs),
             tapToTalk = prefs.tapToTalk,
+            uiSounds = prefs.uiSounds,
             savedRooms = prefs.savedRooms,
         )
     )
@@ -96,6 +98,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        SoundFeedback.enabled = prefs.uiSounds
         bindIfRunning()
         watchConnectivity()
         checkForUpdate(manual = false)
@@ -105,6 +108,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun checkForUpdate(manual: Boolean = true) {
         val state = _ui.value.update
         if (state.checking || state.downloading) return
+        lastUpdateCheckAt = android.os.SystemClock.elapsedRealtime()
         _ui.update { it.copy(update = it.update.copy(checking = true, error = null, upToDate = null)) }
         viewModelScope.launch {
             val latest = withContext(Dispatchers.IO) { UpdateManager.fetchLatest() }
@@ -122,6 +126,12 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    /** Revalida ao voltar ao app, com intervalo mínimo para não consultar o GitHub sem necessidade. */
+    fun refreshUpdateOnForeground() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastUpdateCheckAt >= 60_000L) checkForUpdate(manual = false)
     }
 
     /** Baixa o APK mais recente e abre o instalador do Android. */
@@ -165,6 +175,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshOnline() {
         val online = hasInternet()
+        val wasOnline = _ui.value.online
         _ui.update { ui ->
             if (ui.online == online) ui
             else {
@@ -175,6 +186,9 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 ui.copy(online = online, mode = mode)
             }
+        }
+        if (online && !wasOnline && _ui.value.update.latest == null && !_ui.value.update.downloading) {
+            checkForUpdate(manual = false)
         }
     }
 
@@ -239,9 +253,23 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         if (radio.endNoticeId != lastNoticeId) {
             lastNoticeId = radio.endNoticeId
             if (!radio.endNotice.isNullOrBlank()) {
+                SoundFeedback.play(UiSound.ERROR)
                 _events.tryEmit(radio.endNotice)
             }
         }
+        val previous = _ui.value.channels.associate { ch ->
+            ch.key to ch.session.peers.filter { it.id != ch.session.myId }.map { it.id }.toSet()
+        }
+        val incoming = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
+        var joined = false
+        var left = false
+        incoming.forEach { ch ->
+            val old = previous[ch.key] ?: return@forEach
+            val now = ch.session.peers.filter { it.id != ch.session.myId }.map { it.id }.toSet()
+            if (now.any { it !in old }) joined = true
+            if (old.any { it !in now }) left = true
+        }
+        if (joined) SoundFeedback.play(UiSound.PEER_JOIN) else if (left) SoundFeedback.play(UiSound.PEER_LEAVE)
         _ui.update { ui ->
             val channels = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
             val focused = radio.channel
@@ -259,7 +287,10 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Navegação e configurações ----------
 
-    fun selectMode(mode: Mode) = _ui.update { it.copy(mode = mode) }
+    fun selectMode(mode: Mode) {
+        SoundFeedback.play(UiSound.TAP)
+        _ui.update { it.copy(mode = mode) }
+    }
 
     fun setRoomInput(value: String) {
         val digits = value.filter { it.isDigit() }.take(6)
@@ -282,10 +313,12 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         val updated = RoomBook.add(current.savedRooms, SavedRoom(code, mode))
         prefs.savedRooms = updated
         _ui.update { it.copy(savedRooms = updated, roomInput = code, mode = mode) }
+        SoundFeedback.play(UiSound.ROOM_CREATED)
     }
 
     /** Seleciona uma sala salva e muda para o modo em que ela foi criada. */
     fun selectRoom(code: String) {
+        SoundFeedback.play(UiSound.TAP)
         val saved = RoomBook.find(_ui.value.savedRooms, code)
         if (saved != null) {
             _ui.update { it.copy(roomInput = saved.code, mode = saved.mode) }
@@ -308,9 +341,13 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(savedRooms = updated) }
     }
 
-    fun openSettings() = _ui.update { it.copy(screen = Screen.SETTINGS, serverError = null) }
+    fun openSettings() {
+        SoundFeedback.play(UiSound.TAP)
+        _ui.update { it.copy(screen = Screen.SETTINGS, serverError = null) }
+    }
 
     fun closeSettings() {
+        SoundFeedback.play(UiSound.TAP)
         cancelServerTest()
         _ui.update { it.copy(screen = Screen.HOME, serverError = null, serverTest = ServerTestUi()) }
         stopWifiDiscovery()
@@ -335,12 +372,23 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
                 channels = ui.channels.map(::rename),
             )
         }
-        if (limited.isNotBlank()) binder?.updateName(limited)
+        if (limited.isNotBlank()) {
+            binder?.updateName(limited)
+            SoundFeedback.play(UiSound.SUCCESS)
+        }
     }
 
     fun setTapToTalk(enabled: Boolean) {
+        SoundFeedback.play(UiSound.TAP)
         prefs.tapToTalk = enabled
         _ui.update { it.copy(tapToTalk = enabled) }
+    }
+
+    fun setUiSounds(enabled: Boolean) {
+        prefs.uiSounds = enabled
+        SoundFeedback.enabled = enabled
+        _ui.update { it.copy(uiSounds = enabled) }
+        if (enabled) SoundFeedback.play(UiSound.SUCCESS)
     }
 
     /** Valida/normaliza e salva o servidor. Retorna false e preenche serverError se inválido. */
@@ -354,6 +402,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         prefs.serverUrl = normalized
         _ui.update { it.copy(serverUrl = normalized, serverError = null) }
         _events.tryEmit("Servidor salvo")
+        SoundFeedback.play(UiSound.SUCCESS)
         return true
     }
 
@@ -422,8 +471,10 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!started) {
             showEvent("Não foi possível iniciar o canal. Tente novamente.")
+            SoundFeedback.play(UiSound.ERROR)
             return
         }
+        SoundFeedback.play(UiSound.ROOM_ENTERED)
         _ui.update {
             it.copy(
                 minimized = false,
@@ -544,6 +595,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Volta para a tela do canal ativo, opcionalmente focando a sala [key] (aba/banner). */
     fun openChannel(key: String? = null) {
+        SoundFeedback.play(UiSound.TAP)
         if (key != null) {
             binder?.selectChannel(key)
         }
@@ -563,6 +615,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** Foca uma aba de sala ativa sem encerrar as demais. */
     fun selectActiveChannel(key: String) {
         val target = _ui.value.channels.firstOrNull { it.key == key } ?: return
+        SoundFeedback.play(UiSound.TAP)
         binder?.selectChannel(key)
         _ui.update { it.copy(channel = target, screen = Screen.CHANNEL, minimized = false) }
     }
@@ -607,31 +660,40 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startTalking() {
         binder?.startTalking()
+        SoundFeedback.play(UiSound.PTT_START)
     }
 
     fun stopTalking() {
+        val wasTalking = _ui.value.channel?.session?.transmitting == true
         binder?.stopTalking()
+        if (wasTalking) SoundFeedback.play(UiSound.PTT_STOP)
     }
 
     fun toggleTalking() {
+        val talking = _ui.value.channel?.session?.transmitting == true
         binder?.toggleTalking()
+        SoundFeedback.play(if (talking) UiSound.PTT_STOP else UiSound.PTT_START)
     }
 
     fun setDirectTarget(peerId: Int?) {
         binder?.setDirectTarget(peerId)
+        SoundFeedback.play(if (peerId == null) UiSound.ALL else UiSound.PRIVATE)
     }
 
     fun kickPeer(peerId: Int) {
         binder?.kickPeer(peerId)
+        SoundFeedback.play(UiSound.PEER_LEAVE)
     }
 
     fun blockPeer(peerId: Int) {
         binder?.blockPeer(peerId)
+        SoundFeedback.play(UiSound.ERROR)
     }
 
     fun deleteRoom() {
         val b = binder
         if (b != null) b.deleteRoom() else RadioService.requestLeave(getApplication())
+        SoundFeedback.play(UiSound.PEER_LEAVE)
     }
 
     // ---------- Descoberta Wi-Fi ----------

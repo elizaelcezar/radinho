@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0E100F</color>
-    <color name="radinho_background">#0E100F</color>
-    <color name="radinho_orange">#FF6B2C</color>
+    <color name="ic_launcher_background">#FF790D</color>
+    <color name="radinho_background">#07090E</color>
+    <color name="radinho_orange">#FF790D</color>
 </resources>
