@@ -1,0 +1,460 @@
+package app.radinho.ptt.ui
+
+import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.radinho.ptt.BuildConfig
+import app.radinho.ptt.data.Prefs
+import app.radinho.ptt.data.RelayConfig
+import app.radinho.ptt.protocol.Discovery
+import app.radinho.ptt.protocol.ServerUrl
+import app.radinho.ptt.protocol.Validation
+import app.radinho.ptt.service.ChannelUiPolicy
+import app.radinho.ptt.service.RadioService
+import app.radinho.ptt.service.RadioState
+import app.radinho.ptt.transport.ServerTester
+import app.radinho.ptt.transport.WifiDiscovery
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Camada de apresentação: configurações, navegação e observação do [RadioService].
+ * O serviço é o dono da sessão ativa; a ViewModel só envia comandos e espelha o estado.
+ */
+class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = Prefs(app)
+
+    private val _ui = MutableStateFlow(
+        UiState(
+            screen = Screen.HOME,
+            mode = Mode.AUTO,
+            name = prefs.name.take(Prefs.MAX_UI_NAME),
+            serverUrl = RelayConfig.effectiveServer(prefs),
+            tapToTalk = prefs.tapToTalk,
+        )
+    )
+    val ui: StateFlow<UiState> = _ui.asStateFlow()
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private var binder: RadioService.LocalBinder? = null
+    private var bound = false
+    private var stateJob: Job? = null
+    private var discoveryJob: Job? = null
+    private var serverTestJob: Job? = null
+    private var lastNoticeId = 0L
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val local = service as? RadioService.LocalBinder ?: return
+            binder = local
+            stateJob?.cancel()
+            stateJob = viewModelScope.launch {
+                local.radioState().collect { radio -> onRadioState(radio) }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            binder = null
+            stateJob?.cancel()
+            stateJob = null
+        }
+    }
+
+    init {
+        bindIfRunning()
+    }
+
+    // ---------- Serviço ----------
+
+    private fun bindIfRunning() {
+        if (bound) return
+        val app = getApplication<Application>()
+        bound = runCatching {
+            app.bindService(Intent(app, RadioService::class.java), serviceConnection, 0)
+        }.getOrDefault(false)
+    }
+
+    private fun bindForChannel() {
+        unbindService()
+        val app = getApplication<Application>()
+        bound = runCatching {
+            app.bindService(Intent(app, RadioService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
+        }.getOrDefault(false)
+    }
+
+    private fun unbindService() {
+        stateJob?.cancel()
+        stateJob = null
+        binder = null
+        if (bound) {
+            runCatching { getApplication<Application>().unbindService(serviceConnection) }
+            bound = false
+        }
+    }
+
+    private fun onRadioState(radio: RadioState) {
+        if (radio.endNoticeId != lastNoticeId) {
+            lastNoticeId = radio.endNoticeId
+            if (radio.channel == null && !radio.endNotice.isNullOrBlank()) {
+                _events.tryEmit(radio.endNotice)
+            }
+        }
+        _ui.update { ui ->
+            val decision = ChannelUiPolicy.afterRadioState(ui.screen, ui.minimized, radio.channel != null)
+            ui.copy(
+                channel = radio.channel,
+                screen = decision.screen,
+                minimized = decision.minimized,
+            )
+        }
+    }
+
+    // ---------- Navegação e configurações ----------
+
+    fun selectMode(mode: Mode) = _ui.update { it.copy(mode = mode) }
+
+    fun setRoomInput(value: String) {
+        val digits = value.filter { it.isDigit() }.take(6)
+        _ui.update { it.copy(roomInput = digits) }
+    }
+
+    fun randomizeRoom() = _ui.update { it.copy(roomInput = Validation.generateRoom()) }
+
+    fun openSettings() = _ui.update { it.copy(screen = Screen.SETTINGS, serverError = null) }
+
+    fun closeSettings() {
+        cancelServerTest()
+        _ui.update { it.copy(screen = Screen.HOME, serverError = null, serverTest = ServerTestUi()) }
+        stopWifiDiscovery()
+    }
+
+    fun updateName(value: String) {
+        val limited = value.take(Prefs.MAX_UI_NAME)
+        prefs.name = limited
+        _ui.update { it.copy(name = limited) }
+    }
+
+    fun setTapToTalk(enabled: Boolean) {
+        prefs.tapToTalk = enabled
+        _ui.update { it.copy(tapToTalk = enabled) }
+    }
+
+    /** Valida/normaliza e salva o servidor. Retorna false e preenche serverError se inválido. */
+    fun saveServerUrl(raw: String): Boolean {
+        val result = ServerUrl.check(raw, BuildConfig.DEBUG)
+        val normalized = result.url
+        if (normalized == null) {
+            _ui.update { it.copy(serverError = result.error ?: ServerUrl.ERROR_INVALID) }
+            return false
+        }
+        prefs.serverUrl = normalized
+        _ui.update { it.copy(serverUrl = normalized, serverError = null) }
+        _events.tryEmit("Servidor salvo")
+        return true
+    }
+
+    fun showEvent(message: String) {
+        _events.tryEmit(message)
+    }
+
+    fun clearServerError() {
+        cancelServerTest()
+        if (_ui.value.serverError != null || _ui.value.serverTest != ServerTestUi()) {
+            _ui.update { it.copy(serverError = null, serverTest = ServerTestUi()) }
+        }
+    }
+
+    private fun cancelServerTest() {
+        serverTestJob?.cancel()
+        serverTestJob = null
+    }
+
+    /** Testa a conexão WebSocket ao servidor informado (sem enviar hello). */
+    fun testServerConnection(raw: String) {
+        cancelServerTest()
+        val result = ServerUrl.check(raw, BuildConfig.DEBUG)
+        val url = result.url
+        if (url == null) {
+            _ui.update { it.copy(serverTest = ServerTestUi(testing = false, ok = false, message = result.error ?: ServerUrl.ERROR_INVALID)) }
+            return
+        }
+        _ui.update { it.copy(serverTest = ServerTestUi(testing = true, ok = null, message = null)) }
+        serverTestJob = viewModelScope.launch {
+            val error = try {
+                ServerTester.test(url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                "Não foi possível conectar ao servidor. Verifique o endereço e sua internet."
+            }
+            if (error == null) {
+                _ui.update { it.copy(serverTest = ServerTestUi(testing = false, ok = true, message = "Conexão OK")) }
+            } else {
+                _ui.update { it.copy(serverTest = ServerTestUi(testing = false, ok = false, message = error)) }
+            }
+        }
+    }
+
+    // ---------- Entrar em canais (o serviço assume a sessão) ----------
+
+    private fun effectiveName(): String =
+        Validation.sanitizeName(_ui.value.name, Validation.MAX_NAME_LENGTH, "Meu celular")
+
+    private fun bluetoothAdapter(): BluetoothAdapter? = try {
+        getApplication<Application>().getSystemService(BluetoothManager::class.java)?.adapter
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun launchChannel(start: (Application) -> Boolean) {
+        val started = try {
+            start(getApplication())
+        } catch (_: Exception) {
+            false
+        }
+        if (!started) {
+            showEvent("Não foi possível iniciar o canal. Tente novamente.")
+            return
+        }
+        _ui.update { it.copy(minimized = false) }
+        if (binder == null) bindForChannel()
+    }
+
+    /** Modo Automático: código opcional (6 dígitos) + servidor habilitam o fallback Internet. */
+    fun startAutoChannel(code: String?) {
+        val room = code?.takeIf { Validation.isValidRoom(it) }
+        val serverCandidate = _ui.value.serverUrl.takeIf { it.isNotBlank() }
+            ?: RelayConfig.effectiveServer(prefs)
+        val url = if (room != null && serverCandidate.isNotBlank()) {
+            ServerUrl.check(serverCandidate, BuildConfig.DEBUG).url
+        } else {
+            null
+        }
+        val effectiveRoom = if (url != null) room else null
+        val name = effectiveName()
+        launchChannel { RadioService.startAuto(it, effectiveRoom, url, name) }
+    }
+
+    fun startInternetChannel() {
+        val room = _ui.value.roomInput
+        if (!Validation.isValidRoom(room)) {
+            showEvent("Digite o código de 6 dígitos.")
+            return
+        }
+        val url = _ui.value.serverUrl.takeIf { it.isNotBlank() } ?: RelayConfig.effectiveServer(prefs)
+        if (url.isNullOrBlank()) {
+            showEvent("Configure o servidor de voz para usar pela internet.")
+            return
+        }
+        val checked = ServerUrl.check(url, BuildConfig.DEBUG)
+        val normalized = checked.url
+        if (normalized == null) {
+            _ui.update { it.copy(serverError = checked.error) }
+            showEvent(checked.error ?: ServerUrl.ERROR_INVALID)
+            return
+        }
+        val name = effectiveName()
+        launchChannel { RadioService.startInternet(it, room, normalized, name) }
+    }
+
+    fun startWifiHost() {
+        val name = effectiveName()
+        launchChannel { RadioService.startWifiHost(it, name) }
+    }
+
+    fun startWifiClient(host: String, port: Int, displayName: String?) {
+        val name = effectiveName()
+        launchChannel { RadioService.startWifiClient(it, host, port, displayName, name) }
+    }
+
+    fun startBluetoothHost() {
+        if (bluetoothAdapter() == null) {
+            showEvent("Este aparelho não tem Bluetooth.")
+            return
+        }
+        val name = effectiveName()
+        launchChannel { RadioService.startBluetoothHost(it, name) }
+    }
+
+    fun startBluetoothClient(address: String, deviceName: String) {
+        val adapter = bluetoothAdapter()
+        if (adapter == null) {
+            showEvent("Bluetooth indisponível neste aparelho.")
+            return
+        }
+        try {
+            adapter.getRemoteDevice(address)
+        } catch (_: Exception) {
+            showEvent("Não foi possível acessar o aparelho. Permita o Bluetooth e tente novamente.")
+            return
+        }
+        val name = effectiveName()
+        launchChannel { RadioService.startBluetoothClient(it, address, deviceName, name) }
+    }
+
+    // ---------- Minimizar / voltar / encerrar ----------
+
+    /** Voltar/minimizar: mantém o canal ativo no serviço e mostra o banner na tela inicial. */
+    fun minimizeChannel() {
+        if (_ui.value.channel == null) return
+        binder?.stopTalking()
+        val decision = ChannelUiPolicy.afterMinimize()
+        _ui.update { it.copy(screen = decision.screen, minimized = decision.minimized) }
+    }
+
+    /** Volta para a tela do canal ativo (banner ou notificação). */
+    fun openChannel() {
+        if (_ui.value.channel == null) return
+        val decision = ChannelUiPolicy.afterReturnToChannel()
+        _ui.update { it.copy(screen = decision.screen, minimized = decision.minimized) }
+    }
+
+    fun openChannelFromNotification() = openChannel()
+
+    /** Encerra o canal de verdade (botão "Encerrar" / ação "Sair" da notificação). */
+    fun leaveChannel() {
+        val b = binder
+        if (b != null) {
+            b.leaveChannel()
+        } else if (!RadioService.requestLeave(getApplication())) {
+            showEvent("Não foi possível encerrar o canal. Tente pela notificação.")
+        }
+        _ui.update { ui ->
+            if (ui.channel == null) ui
+            else ui.copy(
+                channel = null,
+                screen = if (ui.screen == Screen.CHANNEL) Screen.HOME else ui.screen,
+                minimized = false,
+            )
+        }
+    }
+
+    /** Activity foi para segundo plano: para só a captura; o canal continua no serviço. */
+    fun onAppBackgrounded() {
+        stopWifiDiscovery()
+        binder?.stopTalking()
+    }
+
+    // ---------- PTT ----------
+
+    fun startTalking() {
+        binder?.startTalking()
+    }
+
+    fun stopTalking() {
+        binder?.stopTalking()
+    }
+
+    fun toggleTalking() {
+        binder?.toggleTalking()
+    }
+
+    // ---------- Descoberta Wi-Fi ----------
+
+    fun startWifiDiscovery() {
+        stopWifiDiscovery()
+        _ui.update { it.copy(discovery = DiscoveryUi(searching = true)) }
+        discoveryJob = viewModelScope.launch {
+            try {
+                val hosts = WifiDiscovery.discover(getApplication(), Discovery.DISCOVER_TIMEOUT_MS) { host ->
+                    _ui.update { ui ->
+                        if (ui.discovery.hosts.none { it.key == host.key }) {
+                            ui.copy(discovery = ui.discovery.copy(hosts = ui.discovery.hosts + host))
+                        } else ui
+                    }
+                }
+                _ui.update { ui ->
+                    val merged = (ui.discovery.hosts + hosts).distinctBy { it.key }
+                    ui.copy(discovery = ui.discovery.copy(searching = false, hosts = merged, error = null))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _ui.update {
+                    it.copy(discovery = it.discovery.copy(searching = false, error = "Não foi possível buscar canais na rede."))
+                }
+            }
+        }
+    }
+
+    fun stopWifiDiscovery() {
+        discoveryJob?.cancel()
+        discoveryJob = null
+        _ui.update {
+            if (it.discovery.searching) it.copy(discovery = it.discovery.copy(searching = false)) else it
+        }
+    }
+
+    // ---------- Bluetooth pareado ----------
+
+    fun refreshPairedDevices() {
+        val adapter = bluetoothAdapter()
+        if (adapter == null) {
+            _ui.update {
+                it.copy(
+                    pairedDevices = emptyList(),
+                    pairedDevicesLoaded = true,
+                    pairedDevicesError = "Bluetooth indisponível neste aparelho.",
+                )
+            }
+            return
+        }
+        try {
+            val list = adapter.bondedDevices.orEmpty()
+                .mapNotNull { device ->
+                    val address = runCatching { device.address }.getOrNull() ?: return@mapNotNull null
+                    val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: address
+                    PairedDevice(address, name)
+                }
+                .sortedBy { it.name.lowercase() }
+            _ui.update {
+                it.copy(pairedDevices = list, pairedDevicesLoaded = true, pairedDevicesError = null)
+            }
+        } catch (_: SecurityException) {
+            _ui.update {
+                it.copy(
+                    pairedDevices = emptyList(),
+                    pairedDevicesLoaded = true,
+                    pairedDevicesError = "Permita o acesso ao Bluetooth para ver os aparelhos pareados.",
+                )
+            }
+        } catch (_: Exception) {
+            _ui.update {
+                it.copy(
+                    pairedDevices = emptyList(),
+                    pairedDevicesLoaded = true,
+                    pairedDevicesError = "Não foi possível listar os aparelhos pareados.",
+                )
+            }
+        }
+    }
+
+    fun resetPairedDevices() {
+        _ui.update { it.copy(pairedDevices = emptyList(), pairedDevicesLoaded = false, pairedDevicesError = null) }
+    }
+
+    override fun onCleared() {
+        // Não encerra o canal: apenas solta a ligação com o serviço em primeiro plano.
+        discoveryJob?.cancel()
+        cancelServerTest()
+        unbindService()
+        super.onCleared()
+    }
+}

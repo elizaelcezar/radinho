@@ -1,0 +1,32 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Assinatura local (nunca commitar)
+*.keystore
+*.jks
+keystore.properties
+
+# Node / servidor
+server/node_modules/
+server/npm-debug.log*
+server/.env
+server/.env.*
+!server/.env.example
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+*.swp

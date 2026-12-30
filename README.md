@@ -1,0 +1,332 @@
+# Radinho — rádio comunicador para celulares
+
+App Android nativo, minimalista, para conversar como em um **rádio comunicador
+(PTT / push-to-talk)**: segure o botão, fale e solte. O outro celular ouve
+**ao vivo, enquanto você fala**.
+
+**Baixe, abra e toque em “Entrar”.** No modo padrão **Automático**, dois
+celulares com o Radinho por perto se encontram sozinhos por Wi‑Fi local ou
+Bluetooth, sem cadastro, sem código e sem configurar nada. Para falar a longa
+distância, use o fallback Internet com um código de 6 dígitos.
+
+![Prévia do layout do Radinho](docs/preview/radinho-layout.png)
+
+## Modos e alcance (com sinal bom)
+
+| Modo | Alcance típico | Precisa de internet? | Como se encontram |
+| --- | --- | --- | --- |
+| **Automático** (padrão) | Melhor sinal disponível | Não (perto) / Sim (longe) | Wi‑Fi local (~50 m) → Bluetooth (~10 m) → Internet (qualquer distância) |
+| **Wi‑Fi local** | **~50 m** (mesma rede ou hotspot) | Não | Descoberta automática na LAN ou IP manual |
+| **Bluetooth** | **~10 m** (aparelhos pareados) | Não | Lista de aparelhos já pareados |
+| **Internet** | **Qualquer distância** (Wi‑Fi ou 4G/5G) | Sim | Código de 6 dígitos + servidor de voz |
+
+Os alcances são valores típicos com sinal bom e sem barreiras fortes; paredes,
+obstáculos e interferência reduzem o alcance. A escolha do Automático é por
+**disponibilidade e prioridade** (Wi‑Fi local > Bluetooth > Internet), não por
+medição de velocidade em tempo real. Ao trocar de transporte, há uma
+reconexão breve e explícita (“Trocando para…”).
+
+## Recursos
+
+- **Sem configuração para perto**: modo Automático com um único botão
+  **Entrar**. Ele mantém Wi‑Fi local e Bluetooth ativos, encontra o outro
+  celular sozinho e alterna automaticamente entre os transportes; se a conexão
+  local cair e houver código + servidor, volta para a Internet.
+- **PTT instantâneo e fluido**: quadros de 20 ms (16 kHz, G.711 µ-law,
+  128 kbit/s durante a fala), streaming quadro a quadro — o receptor começa a
+  ouvir antes de o transmissor soltar o botão. Sem gravar-e-enviar.
+- **Baixa latência**: captura e reprodução em modo de baixa latência, buffers
+  pequenos, `TCP_NODELAY`, WebSocket sem compressão extra, fila curta que
+  descarta áudio atrasado, backpressure no hub local e liberação do canal em
+  350 ms após o fim da fala (um falante por vez).
+- **Funciona com o app fechado**: a sessão ativa vive em um **serviço em
+  primeiro plano** com notificação silenciosa. Pode minimizar, bloquear a tela
+  ou remover o Radinho dos recentes: o canal continua recebendo e tocando.
+  - A notificação mostra o estado (“Ouvindo…”, “Ana está falando…”,
+    “Trocando para Wi‑Fi local…”, “Procurando alguém por perto…”) e tem a ação
+    **Encerrar**. Toque nela para voltar ao canal.
+  - Na tela do canal, voltar/minimizar **não encerra**: a Home mostra o banner
+    **Canal ativo** com **Voltar ao canal** e **Encerrar**.
+  - No modo Internet, queda de rede (ex.: troca Wi‑Fi ↔ 4G) mantém o serviço e
+    **reconecta automaticamente** à mesma sala, com backoff curto (0,8 s → 10 s).
+  - Para falar com o app fechado é preciso abrir o Radinho (o recebimento é
+    contínuo; a transcrição fica na tela do canal).
+- **Interface mínima**: grade 2×2 com o alcance de cada modo, um botão grande
+  **Entrar** no Automático, código de internet opcional escondido em “Código
+  para internet”, sem parágrafos explicativos. Tema escuro, laranja de
+  segurança, menta para “recebendo”, botão gigante com ondas animadas, chips de
+  participantes, háptica e opção “Toque para falar” (acessibilidade).
+- **Servidor de voz incluído** em [`server/`](server/README.md): Node.js 20+,
+  dependência única `ws`, sem banco, sem gravação, logs sem PII, Dockerfile
+  non-root com healthcheck.
+- **Privacidade**: sem contas, rastreamento ou analytics. Bluetooth e Wi‑Fi
+  local não saem da rede local. No modo Internet o áudio passa pelo servidor
+  configurado, sem ser gravado.
+
+## Instalação
+
+- APK assinado (release): `Radinho-1.0.0.apk` (cópia na raiz do workspace;
+  build em `app/build/outputs/apk/release/app-release.apk`).
+- Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
+- Pacote: `app.radinho.ptt` · versão `1.0.0` (versionCode 1) · assinatura v2
+  (`CN=Radinho`).
+- Permissões: microfone, notificações (Android 13+), Bluetooth (modos
+  Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
+  plano, wake lock e áudio.
+
+Para instalar manualmente: copie o APK para o celular e abra (permita
+“instalar apps desconhecidos” para o gerenciador de arquivos), ou use
+`adb install Radinho-1.0.0.apk`.
+
+## Como usar
+
+### Automático — o jeito mais simples (sem configurar nada)
+
+1. Abra o Radinho nos dois celulares e toque em **Entrar** (o Automático já vem
+   selecionado). Conceda microfone/notificações; se o Bluetooth estiver
+   disponível, o app pede permissão e pode solicitar que ele seja ativado.
+2. Pronto: o app procura o outro celular por perto e conecta sozinho.
+   - Na mesma rede Wi‑Fi/hotspot, usa **Wi‑Fi local** (~50 m).
+   - Se não houver Wi‑Fi em comum, mas os aparelhos estiverem **pareados** e
+     com Bluetooth ligado, usa **Bluetooth** (~10 m).
+   - Se um par local cair, volta para a próxima opção disponível e continua
+     procurando.
+3. Para falar a longa distância, toque em **Código para internet** (aparece se
+   houver servidor), digite/sorteie um código de 6 dígitos e toque em
+   **Entrar** nos dois celulares. Sem par local, o app usa a Internet; quando
+   os aparelhos se aproximarem de novo, troca para Wi‑Fi local/Bluetooth.
+
+No Automático local não há código: qualquer celular por perto com o Radinho
+aberto em Automático (na mesma rede Wi‑Fi, ou já pareado no Bluetooth) pode
+entrar no canal. Use os modos manuais se quiser controlar quem participa.
+
+### Wi‑Fi local (manual)
+
+1. Conecte os dois celulares na **mesma rede Wi‑Fi** (ou ative o hotspot de um
+   e conecte o outro).
+2. Celular A: **Wi‑Fi local → Abrir canal**. O topo e o cartão de espera mostram
+   o endereço `IP:porta` (ex.: `192.168.0.10:8989`) com botão de copiar.
+3. Celular B: **Wi‑Fi local → Entrar em um canal**. O app busca hosts Radinho
+   na rede; toque no host encontrado ou digite `IP`/`IP:porta`.
+4. Segure **Falar**. O host também fala e ouve; até 8 pessoas podem entrar.
+
+> Alguns roteadores/hotspots isolam clientes (AP isolation) ou bloqueiam UDP.
+> Nesse caso use a entrada manual de IP; se nem assim conectar, use Bluetooth
+> ou Internet.
+
+### Bluetooth (manual)
+
+1. Pareie os dois celulares em **Ajustes › Bluetooth** do Android (uma vez).
+2. Celular A: **Bluetooth → Abrir canal**. O app aguarda um aparelho pareado.
+3. Celular B: **Bluetooth → Entrar em um canal**, toque no aparelho pareado.
+4. Segure **Falar**. O botão **Abrir Ajustes de Bluetooth** na lista abre os
+   Ajustes do sistema.
+
+### Internet (manual, grandes distâncias)
+
+1. Publique o servidor de [`server/`](server/README.md) em um hostname HTTPS
+   (ex.: Dokploy + Cloudflare Tunnel existente). A URL do app será
+   `wss://<hostname>/ws`.
+2. No Radinho, abra **Configurações**, preencha **Servidor de internet** e
+   toque em **Salvar servidor**; use **Testar conexão** para conferir. Aceita
+   `wss://host/ws`, ou `https://host` (vira `wss://host/ws`). Em rede local,
+   `ws://` é aceito com aviso “Sem TLS”; em release, `ws://` para host público
+   é recusado.
+3. No modo **Internet**, toque em **Sortear** (ou digite um código de 6
+   dígitos) e **Entrar**. A outra pessoa digita o mesmo código e entra.
+4. Segure **Falar** e fale; solte para ouvir.
+
+**Zero configuração de Internet no build:** o app lê a propriedade/variável
+`RADINHO_DEFAULT_RELAY_URL` ao compilar e a usa como servidor padrão
+(`BuildConfig.DEFAULT_RELAY_URL`). Se o operador definir
+`RADINHO_DEFAULT_RELAY_URL=wss://radinho.seudominio.com.br/ws` no
+`local.properties` ou no ambiente do build, o usuário final não precisa
+configurar servidor nenhum: o modo Automático/Internet já funciona com o
+relay público. **Neste APK de desenvolvimento a URL padrão está vazia**, então
+o uso local (Automático/Wi‑Fi/Bluetooth) é zero-config, mas a Internet pede o
+endereço uma vez em Configurações. Sem um servidor configurado, o painel
+Internet mostra apenas “Internet precisa de servidor” + **Configurar**.
+
+### Tela do canal
+
+- **Segure Falar**: transmite enquanto pressiona; solte para ouvir. Com
+  **Toque para falar** ativo (Configurações), um toque inicia e outro para.
+- Enquanto alguém fala, o botão fica bloqueado e mostra o nome de quem fala.
+- No Automático, o topo mostra o transporte atual (“via Wi‑Fi local”, “via
+  Bluetooth”, “via Internet” ou “procurando…”).
+- **Voltar/minimizar** mantém o canal ativo; **Encerrar** (ou **Encerrar** na
+  notificação) encerra de verdade.
+- O aviso “Canal ocupado — solte e tente novamente” aparece se você tentar
+  falar junto com outra pessoa.
+
+## Funcionamento em segundo plano — limites do Android
+
+O canal continua recebendo com o app fechado porque o `RadioService` é um
+serviço em primeiro plano com notificação persistente, `PARTIAL_WAKE_LOCK`,
+`WifiLock` no Wi‑Fi local/Automático e foco de áudio com listener. Ainda assim:
+
+- **“Forçar parada”** nos Ajustes do Android encerra o serviço e o canal; isso
+  é uma regra do sistema e nenhum app consegue contornar.
+- Fabricantes com economia de bateria muito agressiva podem matar o serviço
+  mesmo com a notificação ativa. Em **Configurações → Bateria** há um atalho
+  para as configurações de bateria do aparelho.
+- Se a permissão de **notificações** for negada (Android 13+), o serviço tenta
+  continuar, mas a notificação fica oculta na gaveta; o app avisa.
+- Sem `RECORD_AUDIO` não é possível entrar em canais. Se a permissão for
+  revogada com o canal ativo, a captura para e o app avisa.
+- Após o processo ser encerrado à força, o canal não é restaurado
+  automaticamente (`START_NOT_STICKY`): abra o app e entre novamente.
+- No modo Internet, a reconexão automática cobre quedas após o canal já estar
+  estabelecido. Se a primeira conexão falhar, o app mostra o erro e volta à
+  tela inicial. No Automático com código+servidor, falhas de Internet não
+  encerram o canal: o app segue buscando local e tenta a Internet de novo
+  (3 s → 5 s → 10 s).
+
+## Segurança e privacidade
+
+- **Sem cadastro, sem nuvem proprietária, sem histórico.** O áudio é
+  transmitido em streaming e nunca gravado em arquivo pelo app ou pelo servidor.
+- **Bluetooth e Wi‑Fi local**: tráfego direto entre os aparelhos na rede local
+  (sem TLS); use em redes de confiança. No Wi‑Fi local manual, quem está na
+  mesma rede e conhece o IP/porta pode entrar; no Automático local, qualquer
+  celular com o Radinho em Automático na mesma rede (ou pareado no Bluetooth)
+  pode entrar, sem código — e um terceiro na mesma rede poderia anunciar um
+  `node` menor para atrair as conexões (a eleição por `node` não é
+  autenticação). Use os modos manuais (ou Internet com código) quando precisar
+  de controle de quem participa. No Bluetooth manual/automático é preciso estar
+  pareado no sistema.
+- **Internet**: use sempre `wss://` em produção. Em release, o app recusa
+  `ws://` para host público (só aceita loopback/redes privadas/link-local/
+  `.local`, com aviso “Sem TLS”). O código de 6 dígitos é o segredo de acesso à
+  sala (máximo 8 pessoas) — compartilhe só com quem deve entrar. O servidor não
+  decodifica nem grava o áudio, mas **não há E2EE**: o G.711 trafega legível
+  dentro do túnel/rede interna e no processo do relay; a criptografia é a do
+  TLS do edge (Cloudflare). Para produção, aplique Rate Limiting/WAF no
+  hostname e nunca exponha a porta 8080 publicamente.
+- **Notificação**: visibilidade `PRIVATE` — código da sala e nome do falante
+  não aparecem com a tela bloqueada.
+- **Servidor**: valida sala, nome (sem controles C0/C1 nem formatação Unicode
+  `Cf`/bidi/zero-width), id, tamanho de mensagem (4096 B), pacote de áudio
+  (325 B), limite de 8 participantes, rate limit por conexão, floor de um
+  falante por vez, recusa upgrade com cabeçalho `Origin` (`403
+  forbidden_origin`) e aplica limites globais (`maxConnections=500`,
+  `maxRooms=500`, `maxPendingHellos=100`, configuráveis; excesso →
+  `server_busy`). Logs apenas agregados (sem nomes, salas, áudio ou IPs).
+  Detalhes e limites em [`server/README.md`](server/README.md).
+
+## Arquitetura
+
+```text
+radinho/
+├── app/                         # Android nativo (Kotlin + Compose)
+│   └── src/main/java/app/radinho/ptt/
+│       ├── protocol/            # G.711, pacote de áudio, JSON, mensagens, validação, URL/TLS, framing, descoberta
+│       ├── audio/               # AudioCapture/AudioPlayer "quentes", fila curta, release sem bloquear a main
+│       ├── transport/           # LocalHub (backpressure), Wi-Fi TCP/UDP, Bluetooth RFCOMM, WebSocket, ChannelSession, JoinHandshake
+│       ├── service/             # RadioService (foreground), AutoController/AutoPolicy, notificação, wake locks, foco de áudio
+│       ├── data/                # SharedPreferences, RelayConfig (DEFAULT_RELAY_URL), node id do Automático
+│       └── ui/                  # Telas Compose, ViewModel, tema e componentes
+├── server/                      # Relay Node.js + ws (Internet/4G), Dockerfile, testes
+├── docs/
+│   ├── PROTOCOLO.md             # Contrato v1 + seção 7 (Automático)
+│   ├── TESTES.md                # Plano, execução e relatórios de QA
+│   └── preview/                 # Prévia visual do layout (PNG)
+└── README.md
+```
+
+Fluxo resumido:
+
+1. A Home mostra 4 opções (Automático, Wi‑Fi local, Bluetooth, Internet) com o
+   alcance. No Automático, o botão **Entrar** inicia o `RadioService` em
+   primeiro plano e o `AutoController`.
+2. O `AutoController` mantém hosts locais (Wi‑Fi TCP/UDP e Bluetooth RFCOMM) e
+   faz a descoberta periódica. Regra de eleição no Wi‑Fi: o `node` maior conecta
+   ao host de `node` menor; no Bluetooth, o nome de adaptador maior conecta ao
+   pareado de nome menor. Assim só existe uma conexão por par.
+3. O transporte escolhido vira uma `ChannelSession` (hub local + loopback no
+   host, TCP/BT/WS no cliente) com captura/reprodução preparadas. No
+   Automático, só há uma sessão de áudio ativa por vez; ao detectar uma opção
+   melhor, a antiga é fechada sem aviso de erro e a nova é iniciada com
+   “Trocando para…”.
+4. Ao segurar o PTT, cada 320 amostras (20 ms) viram um pacote de 325 bytes
+   (G.711 µ-law) e são enviados imediatamente; o hub/servidor valida o floor,
+   sobrescreve o `senderId` e repassa aos demais sem eco.
+5. No receptor, o primeiro quadro já entra no `AudioPlayer` e toca; o estado
+   “X está falando” só muda no início/fim da fala, nunca a cada quadro.
+6. Ao minimizar/fechar, a Activity some, mas o serviço, a notificação e o canal
+   continuam; só **Encerrar** ou uma falha fatal encerra o serviço.
+
+O contrato completo de fio (pacote de 325 bytes, JSON, WebSocket, TCP, RFCOMM,
+descobrimento UDP, floor de 350 ms, regras do Automático) está em
+[`docs/PROTOCOLO.md`](docs/PROTOCOLO.md).
+
+## Desenvolvimento e testes
+
+Pré-requisitos: JDK 17, Android SDK (compileSdk 35) e Node.js 20+.
+
+```bash
+# App Android — testes unitários JVM, lint e APK release assinado
+cd radinho
+./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
+
+# Servidor — testes de integração
+cd server
+npm ci
+npm test
+npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
+```
+
+- Assinatura release: lida de `local.properties` (`RADINHO_STORE_FILE`,
+  `RADINHO_STORE_PASSWORD`, `RADINHO_KEY_ALIAS`, `RADINHO_KEY_PASSWORD`) ou das
+  mesmas variáveis de ambiente. Keystore e senhas **não** são versionados.
+- Servidor padrão de Internet: `RADINHO_DEFAULT_RELAY_URL` em
+  `local.properties` ou no ambiente do build.
+- Neste sandbox de desenvolvimento (aarch64 com SDK x86_64), o build precisa do
+  override `-Pandroid.aapt2FromMavenOverride=/workspace/tools/aapt2`; isso é
+  específico do ambiente e não fica no projeto.
+- Resultados de testes, QA independente e limitações conhecidas:
+  [`docs/TESTES.md`](docs/TESTES.md).
+
+## Limitações conhecidas
+
+- **Não validado em aparelhos físicos neste ambiente**: Bluetooth RFCOMM,
+  descoberta UDP/MulticastLock em redes reais, microfone/alto-falante, tela
+  apagada, swipe de recentes, handover Wi‑Fi ↔ 4G e a troca automática
+  Wi‑Fi ↔ Bluetooth ↔ Internet foram cobertos por compilação, lint, testes JVM
+  da lógica pura/hub e revisão de código, mas precisam de teste em dois
+  celulares reais antes de uso crítico (roteiro em `docs/TESTES.md`).
+- **Troca de transporte no Automático** faz uma reconexão breve (aviso
+  “Trocando para…” por ~1,6 s); não é handoff sem interrupção. A lógica pura do
+  Automático é testada em JVM; a orquestração Android (hosts, sockets,
+  permissões de Bluetooth, tempos em OEMs) não tem teste instrumental.
+- **Bluetooth automático** exige aparelhos já pareados e nomes de adaptador
+  diferentes; nomes iguais não se auto-detectam (usam Wi‑Fi/Internet). Quando o
+  Wi‑Fi local assume, conexões Bluetooth do host são encerradas de propósito
+  (uma sessão ativa por vez).
+- **Automático local** foi desenhado e revisado para o caso mais comum de
+  **dois celulares**. Com três ou mais pessoas, use os modos manuais Wi‑Fi
+  local ou Internet (até 8 participantes) para garantir que todos entrem no
+  mesmo hub; em redes com descoberta parcial, um terceiro celular pode não
+  convergir para o host de menor `node`.
+- **Internet zero-config** depende de o APK ser gerado com
+  `RADINHO_DEFAULT_RELAY_URL` apontando para um relay público. Neste APK a URL
+  padrão está vazia; o modo local é zero-config, a Internet pede o endereço uma
+  vez.
+- **Docker** não estava disponível neste sandbox; o Dockerfile do servidor foi
+  validado por inspeção e pelo build de produção simulado (`npm ci --omit=dev`),
+  mas a imagem deve ser construída no Dokploy/CI.
+- **Servidor em memória e instância única**: reiniciar o relay encerra as salas;
+  múltiplas réplicas sem afinidade quebram o relay.
+- **Wi‑Fi local** depende de a rede/hotspot permitir tráfego entre clientes,
+  broadcast UDP e `MulticastLock`; se não permitir, use IP manual, Bluetooth ou
+  Internet.
+- **Sem E2EE** no modo Internet. O código de 6 dígitos não é autenticação
+  forte; para uso público, proteja o hostname na Cloudflare.
+- **Sem reconexão automática** em Wi‑Fi local/Bluetooth manuais: se o host
+  cair, o cliente encerra com aviso (o Automático faz fallback).
+
+## Versão
+
+`1.0.0` — três modos manuais + modo Automático, streaming ao vivo com baixa
+latência, serviço em primeiro plano, fallback Internet com reconexão e servidor
+relay.

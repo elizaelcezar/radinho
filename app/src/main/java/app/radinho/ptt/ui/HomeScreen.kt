@@ -1,0 +1,614 @@
+package app.radinho.ptt.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.radinho.ptt.protocol.ServerUrl
+import app.radinho.ptt.service.ChannelUiPolicy
+import app.radinho.ptt.ui.components.IconActionButton
+import app.radinho.ptt.ui.components.PanelCard
+import app.radinho.ptt.ui.components.PrimaryButton
+import app.radinho.ptt.ui.components.RadioMark
+import app.radinho.ptt.ui.components.SecondaryButton
+import app.radinho.ptt.ui.components.modeIcon
+import app.radinho.ptt.ui.theme.Bg
+import app.radinho.ptt.ui.theme.Cream
+import app.radinho.ptt.ui.theme.CreamMuted
+import app.radinho.ptt.ui.theme.Mint
+import app.radinho.ptt.ui.theme.Orange
+import app.radinho.ptt.ui.theme.OutlineDark
+import app.radinho.ptt.ui.theme.Surface1
+import app.radinho.ptt.ui.theme.Surface2
+
+@Composable
+fun HomeScreen(
+    state: UiState,
+    onSelectMode: (Mode) -> Unit,
+    onRoomChange: (String) -> Unit,
+    onRandomRoom: () -> Unit,
+    onEnterInternet: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenWifiHost: () -> Unit,
+    onOpenWifiJoin: () -> Unit,
+    onOpenBluetoothHost: () -> Unit,
+    onOpenBluetoothJoin: () -> Unit,
+    onReturnToChannel: () -> Unit,
+    onEndChannel: () -> Unit,
+    onEnterAuto: (String?) -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(scrollState)
+            .padding(horizontal = 20.dp),
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioMark(modifier = Modifier.size(32.dp))
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = "Radinho",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+                color = Cream,
+            )
+            Spacer(Modifier.weight(1f))
+            IconActionButton(
+                icon = Icons.Rounded.Settings,
+                contentDescription = "Configurações",
+                onClick = onOpenSettings,
+                background = Surface1,
+            )
+        }
+
+        val activeChannel = state.channel
+        if (activeChannel != null) {
+            Spacer(Modifier.height(14.dp))
+            ActiveChannelBanner(
+                channel = activeChannel,
+                onReturn = onReturnToChannel,
+                onEnd = onEndChannel,
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Com quem você quer falar?",
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 29.sp, lineHeight = 34.sp),
+            color = Cream,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(16.dp))
+        // Grade 2×2 compacta: Automático, Wi-Fi local / Bluetooth, Internet.
+        Column(
+            modifier = Modifier
+                .selectableGroup()
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ModeCard(
+                    mode = Mode.AUTO,
+                    selected = state.mode == Mode.AUTO,
+                    onClick = { onSelectMode(Mode.AUTO) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                ModeCard(
+                    mode = Mode.WIFI,
+                    selected = state.mode == Mode.WIFI,
+                    onClick = { onSelectMode(Mode.WIFI) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ModeCard(
+                    mode = Mode.BLUETOOTH,
+                    selected = state.mode == Mode.BLUETOOTH,
+                    onClick = { onSelectMode(Mode.BLUETOOTH) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                ModeCard(
+                    mode = Mode.INTERNET,
+                    selected = state.mode == Mode.INTERNET,
+                    onClick = { onSelectMode(Mode.INTERNET) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        AnimatedContent(
+            targetState = state.mode,
+            transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(110)) },
+            label = "modePanel",
+        ) { mode ->
+            when (mode) {
+                Mode.AUTO -> AutoPanel(
+                    state = state,
+                    onEnter = onEnterAuto,
+                    onRoomChange = onRoomChange,
+                    onRandomRoom = onRandomRoom,
+                    onOpenSettings = onOpenSettings,
+                )
+                Mode.WIFI -> ShortPanel(
+                    caption = "Mesma rede ou hotspot",
+                    onOpenHost = onOpenWifiHost,
+                    onOpenJoin = onOpenWifiJoin,
+                )
+                Mode.BLUETOOTH -> ShortPanel(
+                    caption = "Celulares pareados",
+                    onOpenHost = onOpenBluetoothHost,
+                    onOpenJoin = onOpenBluetoothJoin,
+                )
+                Mode.INTERNET -> InternetPanel(
+                    state = state,
+                    onRoomChange = onRoomChange,
+                    onRandomRoom = onRandomRoom,
+                    onEnter = onEnterInternet,
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = "Sem cadastro. Sem anúncios. Sem histórico.",
+            style = MaterialTheme.typography.bodySmall,
+            color = CreamMuted.copy(alpha = 0.8f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun ActiveChannelBanner(
+    channel: ChannelUiState,
+    onReturn: () -> Unit,
+    onEnd: () -> Unit,
+) {
+    val session = channel.session
+    val detail = ChannelUiPolicy.bannerDetail(channel)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = Surface1,
+        border = BorderStroke(1.5.dp, Orange),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(
+                            if (session.reconnecting || session.phase == ChannelPhase.CONNECTING) Orange else Mint,
+                            CircleShape,
+                        )
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = ChannelUiPolicy.BANNER_TITLE,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Cream,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = CreamMuted)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(text = "Voltar ao canal", onClick = onReturn, modifier = Modifier.weight(1f))
+                SecondaryButton(text = "Encerrar", onClick = onEnd, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeCard(
+    mode: Mode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Orange else OutlineDark,
+        animationSpec = tween(170),
+        label = "modeBorder",
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) Color(0xFF1F1B16) else Surface1,
+        animationSpec = tween(170),
+        label = "modeContainer",
+    )
+    Surface(
+        modifier = modifier
+            .heightIn(min = 80.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+        shape = RoundedCornerShape(22.dp),
+        color = container,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) Orange else Surface2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = modeIcon(mode),
+                        contentDescription = null,
+                        tint = if (selected) Bg else Cream,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = mode.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                    color = Cream,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = mode.legend,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                color = if (selected) CreamMuted else CreamMuted.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AutoPanel(
+    state: UiState,
+    onEnter: (String?) -> Unit,
+    onRoomChange: (String) -> Unit,
+    onRandomRoom: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var showCode by remember { mutableStateOf(false) }
+    val hasServer = state.serverUrl.isNotBlank()
+    // Só usa o fallback Internet se o campo de código estiver visível e completo.
+    val code = if (showCode && hasServer) state.roomInput.takeIf { it.length == 6 } else null
+    PanelCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                text = "Entrar",
+                onClick = { onEnter(code) },
+                modifier = Modifier.heightIn(min = 62.dp),
+            )
+            if (showCode && hasServer && state.roomInput.length in 1..5) {
+                Text(
+                    text = "Código incompleto",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Orange,
+                )
+            }
+            if (state.serverUrl.isNotBlank()) {
+                TextButton(
+                    onClick = { showCode = !showCode },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (showCode) "Ocultar código" else "Código para internet",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CreamMuted,
+                    )
+                }
+                AnimatedVisibility(visible = showCode) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CodeInput(
+                            value = state.roomInput,
+                            onValueChange = onRoomChange,
+                            onDone = { onEnter(state.roomInput.takeIf { it.length == 6 }) },
+                        )
+                        // (onDone só existe quando o campo está visível)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                onClick = onRandomRoom,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "Sortear",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Orange,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                TextButton(
+                    onClick = onOpenSettings,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Configurar internet",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CreamMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortPanel(
+    caption: String,
+    onOpenHost: () -> Unit,
+    onOpenJoin: () -> Unit,
+) {
+    PanelCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted,
+            )
+            PrimaryButton(text = "Abrir canal", onClick = onOpenHost)
+            SecondaryButton(text = "Entrar em um canal", onClick = onOpenJoin, icon = Icons.Rounded.Search)
+        }
+    }
+}
+
+@Composable
+private fun InternetPanel(
+    state: UiState,
+    onRoomChange: (String) -> Unit,
+    onRandomRoom: () -> Unit,
+    onEnter: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    if (state.serverUrl.isBlank()) {
+        PanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Internet precisa de servidor",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Cream,
+                )
+                PrimaryButton(text = "Configurar", onClick = onOpenSettings)
+            }
+        }
+        return
+    }
+    PanelCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Código de 6 dígitos",
+                style = MaterialTheme.typography.labelMedium,
+                color = CreamMuted,
+            )
+            CodeInput(
+                value = state.roomInput,
+                onValueChange = onRoomChange,
+                onDone = onEnter,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    text = "Sortear",
+                    onClick = onRandomRoom,
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryButton(
+                    text = "Entrar",
+                    onClick = onEnter,
+                    enabled = state.roomInput.length == 6,
+                    modifier = Modifier.weight(1.2f),
+                )
+            }
+            ServerLine(state.serverUrl)
+        }
+    }
+}
+
+@Composable
+fun ServerLine(serverUrl: String, modifier: Modifier = Modifier) {
+    val plaintext = ServerUrl.isPlaintext(serverUrl)
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .background(if (plaintext) Orange else Mint, RoundedCornerShape(50))
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = "Servidor: $serverUrl",
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (plaintext) {
+            Text(
+                text = "Sem TLS — use apenas em rede local",
+                style = MaterialTheme.typography.bodySmall,
+                color = Orange,
+            )
+        }
+    }
+}
+
+/** Campo de código de 6 dígitos com teclado numérico; teclas não numéricas são filtradas. */
+@Composable
+fun CodeInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusManager = LocalFocusManager.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    BasicTextField(
+        value = value,
+        onValueChange = { onValueChange(it.filter { ch -> ch.isDigit() }.take(6)) },
+        singleLine = true,
+        textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+        cursorBrush = SolidColor(Color.Transparent),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            onDone()
+            focusManager.clearFocus()
+        }),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = "Código do canal, 6 dígitos"
+                stateDescription = if (value.isEmpty()) {
+                    "0 de 6 dígitos"
+                } else {
+                    "${value.length} de 6 dígitos: $value"
+                }
+            },
+        decorationBox = { innerTextField ->
+            Box(contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (i in 0 until 6) {
+                        val digit = value.getOrNull(i)?.toString().orEmpty()
+                        val activeSlot = focused && i == value.length.coerceAtMost(5)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(60.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(if (digit.isNotEmpty()) Surface2 else Surface1)
+                                .border(
+                                    width = if (activeSlot) 2.dp else 1.dp,
+                                    color = if (activeSlot) Orange else OutlineDark,
+                                    shape = RoundedCornerShape(15.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = digit,
+                                color = Cream,
+                                fontSize = 25.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                // Campo real transparente sobre os espaços: recebe toque, foco e teclado.
+                Box(Modifier.matchParentSize()) { innerTextField() }
+            }
+        },
+    )
+}

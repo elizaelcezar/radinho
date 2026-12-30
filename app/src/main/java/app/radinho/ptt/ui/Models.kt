@@ -1,0 +1,102 @@
+package app.radinho.ptt.ui
+
+import app.radinho.ptt.protocol.PeerInfo
+
+enum class Mode(val title: String, val legend: String) {
+    AUTO("Automático", "Melhor sinal"),
+    WIFI("Wi-Fi local", "Sinal bom · ~50 m"),
+    BLUETOOTH("Bluetooth", "Sinal bom · ~10 m"),
+    INTERNET("Internet", "Qualquer distância"),
+}
+
+enum class ChannelPhase { CONNECTING, WAITING, ACTIVE }
+
+/** Estado da sessão de canal atualizado só em mudanças (nunca por quadro de áudio). */
+data class SessionState(
+    val phase: ChannelPhase = ChannelPhase.CONNECTING,
+    /** true quando o canal Internet caiu e está tentando reconectar automaticamente. */
+    val reconnecting: Boolean = false,
+    val myId: Int = 0,
+    val myName: String = "",
+    val peers: List<PeerInfo> = emptyList(),
+    val remoteSpeakerId: Int? = null,
+    val receiving: Boolean = false,
+    val transmitting: Boolean = false,
+    val notice: String? = null,
+) {
+    val others: List<PeerInfo> get() = peers.filter { it.id != myId }
+    val canTalk: Boolean get() = phase == ChannelPhase.ACTIVE && !receiving && !transmitting
+}
+
+data class ChannelUiState(
+    val mode: Mode,
+    val isHost: Boolean = false,
+    val room: String? = null,
+    /** Endereço do host Wi-Fi, ex. "192.168.0.10:8989" (para copiar). */
+    val hostAddress: String? = null,
+    /** Nome do aparelho host no Bluetooth, ou nome do parceiro no cliente. */
+    val hostName: String? = null,
+    /** Identificação curta do outro lado (modo cliente). */
+    val partnerName: String? = null,
+    val session: SessionState = SessionState(),
+    /** true quando o canal é gerenciado pelo modo Automático. */
+    val autoManaged: Boolean = false,
+    /** Transporte atualmente ativo no Automático (WIFI, BLUETOOTH ou INTERNET); null = procurando. */
+    val transport: Mode? = null,
+    /** Aviso transitório do Automático, ex. "Trocando para Wi-Fi local…". */
+    val autoStatus: String? = null,
+) {
+    val peers: List<PeerInfo> get() = session.peers
+    val others: List<PeerInfo> get() = session.others
+    val remoteSpeakerName: String?
+        get() = session.remoteSpeakerId?.let { id -> peers.firstOrNull { it.id == id }?.name }
+
+    /** Resumo curto para banner/notificação, ex. "Internet · Canal 123456". */
+    val shortLabel: String
+        get() = when (mode) {
+            Mode.AUTO -> when (transport) {
+                Mode.WIFI -> "Automático · Wi-Fi local"
+                Mode.BLUETOOTH -> "Automático · Bluetooth"
+                Mode.INTERNET -> "Automático · Internet"
+                else -> "Automático"
+            }
+            Mode.INTERNET -> "Internet · Canal ${room.orEmpty()}"
+            Mode.WIFI -> "Wi-Fi local"
+            Mode.BLUETOOTH -> "Bluetooth"
+        }
+}
+
+data class DiscoveryUi(
+    val searching: Boolean = false,
+    val hosts: List<app.radinho.ptt.protocol.Discovery.HostInfo> = emptyList(),
+    val error: String? = null,
+)
+
+data class PairedDevice(val address: String, val name: String)
+
+/** Estado do botão "Testar conexão" do servidor de internet. */
+data class ServerTestUi(
+    val testing: Boolean = false,
+    val ok: Boolean? = null,
+    val message: String? = null,
+)
+
+enum class Screen { HOME, CHANNEL, SETTINGS }
+
+data class UiState(
+    val screen: Screen = Screen.HOME,
+    val mode: Mode = Mode.AUTO,
+    val name: String = "",
+    val serverUrl: String = "",
+    val tapToTalk: Boolean = false,
+    val roomInput: String = "",
+    val channel: ChannelUiState? = null,
+    /** Canal ativo minimizado: tela inicial mostra o banner "Canal ativo em segundo plano". */
+    val minimized: Boolean = false,
+    val discovery: DiscoveryUi = DiscoveryUi(),
+    val pairedDevices: List<PairedDevice> = emptyList(),
+    val pairedDevicesLoaded: Boolean = false,
+    val pairedDevicesError: String? = null,
+    val serverError: String? = null,
+    val serverTest: ServerTestUi = ServerTestUi(),
+)

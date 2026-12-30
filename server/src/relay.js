@@ -1,0 +1,937 @@
+// Servidor de retransmissão de voz do Radinho — protocolo v1 (PROTOCOLO.md).
+// Sem framework web: node:http + ws (noServer). Salas em memória, sem banco,
+// sem histórico e sem gravação de áudio.
+
+import http from 'node:http';
+import { STATUS_CODES } from 'node:http';
+import { performance } from 'node:perf_hooks';
+import { WebSocket, WebSocketServer } from 'ws';
+
+export const VERSION = '1.0.0';
+export const SERVICE_NAME = 'radinho-relay';
+
+export const DEFAULTS = Object.freeze({
+  host: '0.0.0.0',
+  port: 8080,
+  helloTimeoutMs: 5000,
+  floorMs: 350,
+  busyThrottleMs: 250,
+  heartbeatMs: 30000,
+  statsIntervalMs: 300000,
+  maxConnections: 500,
+  maxRooms: 500,
+  maxPendingHellos: 100,
+});
+
+const WS_PATH = '/ws';
+const MAX_CLIENTS_PER_ROOM = 8;
+const MAX_PAYLOAD_BYTES = 4096;
+const AUDIO_PACKET_BYTES = 325;
+const AUDIO_TYPE_BYTE = 0x01;
+const MAX_NAME_LENGTH = 24;
+const DEFAULT_NAME = 'Convidado';
+const ROOM_RE = /^[0-9]{6}$/;
+// Controles C0/C1 (\p{Cc}) e formatação Unicode (\p{Cf}: bidi, zero-width etc.).
+const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}]/gu;
+const SERVER_BUSY_MESSAGE = 'Servidor lotado; tente novamente';
+
+// Acima disso o áudio para aquele destinatário é pulado (nunca enfileira áudio
+// atrasado). Mensagens de controle não passam por este limite.
+const DEFAULT_AUDIO_BACKPRESSURE_BYTES = 8192;
+
+// Limites por conexão. O tráfego normal é ~50 quadros/s de áudio (325 B cada),
+// então o bucket de áudio tem folga de 2x na taxa e absorve rajadas de 2 s.
+const TEXT_RATE = Object.freeze({ capacity: 20, refillPerSecond: 10 });
+const AUDIO_RATE = Object.freeze({ capacity: 100, refillPerSecond: 100 });
+
+const JSON_HEADERS = Object.freeze({
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+});
+
+const ROOT_DOC = Object.freeze({
+  name: SERVICE_NAME,
+  service: 'Radinho — servidor de retransmissão de voz',
+  version: VERSION,
+  protocol: 'radinho-v1',
+  endpoints: Object.freeze({
+    health: 'GET /health',
+    websocket: 'WS /ws',
+  }),
+});
+
+const BUSY_FRAME = JSON.stringify({ t: 'busy', v: 1 });
+
+const defaultLogger = {
+  info: (line) => console.log(line),
+  warn: (line) => console.warn(line),
+  error: (line) => console.error(line),
+};
+
+/**
+ * Cria o servidor HTTP + WebSocket (sem escutar até chamar listen()).
+ *
+ * @param {object} [options]
+ * @param {string} [options.host='0.0.0.0']
+ * @param {number} [options.port=8080]
+ * @param {number} [options.helloTimeoutMs=5000]
+ * @param {number} [options.floorMs=350]
+ * @param {number} [options.busyThrottleMs=250]
+ * @param {number} [options.heartbeatMs=30000]
+ * @param {number} [options.statsIntervalMs=300000]
+ * @param {number} [options.audioBackpressureBytes=8192]
+ * @param {number} [options.maxConnections=500] conexões WS abertas (inclui pré-hello)
+ * @param {number} [options.maxRooms=500] salas simultâneas
+ * @param {number} [options.maxPendingHellos=100] conexões WS ainda sem hello
+ * @param {{info?:Function,warn?:Function,error?:Function}|null} [options.logger]
+ */
+export function createRelayServer(options = {}) {
+  const host = options.host ?? DEFAULTS.host;
+  const port = options.port ?? DEFAULTS.port;
+  const helloTimeoutMs = options.helloTimeoutMs ?? DEFAULTS.helloTimeoutMs;
+  const floorMs = options.floorMs ?? DEFAULTS.floorMs;
+  const busyThrottleMs = options.busyThrottleMs ?? DEFAULTS.busyThrottleMs;
+  const heartbeatMs = options.heartbeatMs ?? DEFAULTS.heartbeatMs;
+  const statsIntervalMs = options.statsIntervalMs ?? DEFAULTS.statsIntervalMs;
+  const maxConnections = options.maxConnections ?? DEFAULTS.maxConnections;
+  const maxRooms = options.maxRooms ?? DEFAULTS.maxRooms;
+  const maxPendingHellos = options.maxPendingHellos ?? DEFAULTS.maxPendingHellos;
+  const audioBackpressureBytes =
+    options.audioBackpressureBytes ?? DEFAULT_AUDIO_BACKPRESSURE_BYTES;
+  const logger = options.logger === undefined ? defaultLogger : options.logger;
+
+  for (const [name, value] of Object.entries({
+    helloTimeoutMs,
+    floorMs,
+    busyThrottleMs,
+    heartbeatMs,
+    statsIntervalMs,
+  })) {
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new TypeError(`${name} deve ser um número positivo`);
+    }
+  }
+  for (const [name, value] of Object.entries({
+    maxConnections,
+    maxRooms,
+    maxPendingHellos,
+  })) {
+    if (!Number.isInteger(value) || value < 1) {
+      throw new TypeError(`${name} deve ser um inteiro positivo`);
+    }
+  }
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new TypeError('port deve ser um inteiro entre 0 e 65535');
+  }
+  if (!Number.isFinite(audioBackpressureBytes) || audioBackpressureBytes < 0) {
+    throw new TypeError('audioBackpressureBytes deve ser um número >= 0');
+  }
+
+  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null}>} */
+  const rooms = new Map();
+  /** @type {Set<object>} todas as conexões WebSocket abertas (inclusive pré-hello) */
+  const connections = new Set();
+
+  const counters = {
+    connectionsTotal: 0,
+    hellosAccepted: 0,
+    audioFramesAccepted: 0,
+    audioBusyDrops: 0,
+    audioBackpressureSkips: 0,
+    errorsSent: 0,
+    rateLimited: 0,
+    upgradesRejected: 0,
+    socketErrors: 0,
+    handlerErrors: 0,
+  };
+
+  let closing = false;
+  let closePromise = null;
+  let listenPromise = null;
+  let heartbeatTimer = null;
+  let statsTimer = null;
+  let lastStatsFingerprint = '';
+
+  function emit(level, fields) {
+    if (!logger) return;
+    const fn = logger[level];
+    if (typeof fn !== 'function') return;
+    try {
+      // Apenas campos agregados/técnicos: nunca nomes, salas, áudio ou IPs.
+      fn.call(logger, JSON.stringify(fields));
+    } catch {
+      // Logging nunca deve derrubar o relay.
+    }
+  }
+
+  function countOpenClients() {
+    let n = 0;
+    for (const c of connections) {
+      if (c.ws.readyState === WebSocket.OPEN) n += 1;
+    }
+    return n;
+  }
+
+  function countPendingHellos() {
+    let n = 0;
+    for (const c of connections) {
+      if (!c.joined && c.ws.readyState === WebSocket.OPEN) n += 1;
+    }
+    return n;
+  }
+
+  function stats() {
+    return {
+      rooms: rooms.size,
+      clients: countOpenClients(),
+      ...counters,
+    };
+  }
+
+  // --------------------------------------------------------------------- HTTP
+
+  const server = http.createServer((req, res) => {
+    try {
+      handleHttp(req, res);
+    } catch (err) {
+      counters.handlerErrors += 1;
+      emit('error', { event: 'http_handler_error', name: err?.name ?? 'Error' });
+      try {
+        if (!res.headersSent) {
+          sendJson(res, 500, { t: 'error', code: 'internal_error', message: 'Erro interno' });
+        } else {
+          res.destroy();
+        }
+      } catch {
+        try {
+          res.destroy();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  });
+
+  // Extrai o caminho de um request-target de origem (/caminho?query), sem
+  // interpretar //host como URL absoluta. Retorna null se não começar com /.
+  function pathnameOf(rawUrl) {
+    if (typeof rawUrl !== 'string' || rawUrl[0] !== '/') return null;
+    const q = rawUrl.indexOf('?');
+    return q === -1 ? rawUrl : rawUrl.slice(0, q);
+  }
+
+  function handleHttp(req, res) {
+    const pathname = pathnameOf(req.url);
+    const known = pathname === '/' || pathname === '/health';
+    if (!known) {
+      sendJson(res, 404, { t: 'error', code: 'not_found', message: 'Rota não encontrada' });
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendJson(
+        res,
+        405,
+        { t: 'error', code: 'method_not_allowed', message: 'Use GET' },
+        { Allow: 'GET, HEAD' },
+      );
+      return;
+    }
+    if (pathname === '/health') {
+      sendJson(res, 200, {
+        ok: true,
+        service: SERVICE_NAME,
+        version: VERSION,
+        rooms: rooms.size,
+        clients: countOpenClients(),
+      });
+      return;
+    }
+    sendJson(res, 200, ROOT_DOC);
+  }
+
+  function sendJson(res, status, payload, extraHeaders) {
+    const body = JSON.stringify(payload);
+    res.writeHead(status, {
+      ...JSON_HEADERS,
+      'Content-Length': Buffer.byteLength(body),
+      ...extraHeaders,
+    });
+    res.end(body);
+  }
+
+  // TCP sem Nagle em todo socket aceito (HTTP e WebSocket).
+  server.on('connection', (socket) => {
+    try {
+      socket.setNoDelay(true);
+    } catch {
+      /* ignore */
+    }
+    socket.on('error', () => {
+      counters.socketErrors += 1;
+    });
+  });
+
+  // --------------------------------------------------------------------- WS
+
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_PAYLOAD_BYTES,
+    perMessageDeflate: false,
+    clientTracking: true,
+  });
+
+  wss.on('connection', (ws) => {
+    try {
+      onConnection(ws);
+    } catch (err) {
+      counters.handlerErrors += 1;
+      emit('error', { event: 'connection_handler_error', name: err?.name ?? 'Error' });
+      try {
+        ws.terminate();
+      } catch {
+        /* ignore */
+      }
+    }
+  });
+
+  wss.on('error', (err) => {
+    counters.socketErrors += 1;
+    emit('error', { event: 'ws_server_error', code: err?.code ?? 'ERR' });
+  });
+
+  function rejectUpgrade(socket, status, code, message) {
+    if (socket.destroyed) return;
+    const body = JSON.stringify({ t: 'error', v: 1, code, message });
+    const reason = STATUS_CODES[status] ?? 'Error';
+    const response = [
+      `HTTP/1.1 ${status} ${reason}`,
+      'Content-Type: application/json; charset=utf-8',
+      'Cache-Control: no-store',
+      'X-Content-Type-Options: nosniff',
+      'Connection: close',
+      `Content-Length: ${Buffer.byteLength(body)}`,
+      '',
+      body,
+    ].join('\r\n');
+    // O socket é encerrado após a resposta; se o par não fechar, é destruído.
+    const timer = setTimeout(() => {
+      try {
+        socket.destroy();
+      } catch {
+        /* ignore */
+      }
+    }, 1000);
+    timer.unref?.();
+    socket.once('close', () => clearTimeout(timer));
+    try {
+      socket.end(response);
+    } catch {
+      clearTimeout(timer);
+      try {
+        socket.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {
+      counters.socketErrors += 1;
+    });
+    try {
+      if (closing) {
+        counters.upgradesRejected += 1;
+        rejectUpgrade(socket, 503, 'unavailable', 'Servidor encerrando');
+        return;
+      }
+      // App nativo (OkHttp) não envia Origin; navegadores enviam. Recusar
+      // qualquer Origin não vazio evita cross-site WebSocket hijacking.
+      const originHeader = req.headers.origin;
+      const hasOrigin = Array.isArray(originHeader)
+        ? originHeader.some((value) => String(value).trim() !== '')
+        : typeof originHeader === 'string' && originHeader.trim() !== '';
+      if (hasOrigin) {
+        counters.upgradesRejected += 1;
+        rejectUpgrade(
+          socket,
+          403,
+          'forbidden_origin',
+          'Conexões WebSocket com cabeçalho Origin não são aceitas',
+        );
+        return;
+      }
+      const pathname = pathnameOf(req.url);
+      if (pathname === null) {
+        counters.upgradesRejected += 1;
+        rejectUpgrade(socket, 400, 'bad_request', 'Requisição inválida');
+        return;
+      }
+      if (pathname !== WS_PATH) {
+        counters.upgradesRejected += 1;
+        rejectUpgrade(socket, 404, 'not_found', 'WebSocket disponível apenas em /ws');
+        return;
+      }
+      // Limites globais antiabuso: conexões abertas (inclui pré-hello) e
+      // conexões aguardando hello. A sala só é checada no handleHello.
+      if (
+        countOpenClients() >= maxConnections ||
+        countPendingHellos() >= maxPendingHellos
+      ) {
+        counters.upgradesRejected += 1;
+        rejectUpgrade(socket, 503, 'server_busy', SERVER_BUSY_MESSAGE);
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    } catch (err) {
+      counters.handlerErrors += 1;
+      emit('error', { event: 'upgrade_handler_error', name: err?.name ?? 'Error' });
+      try {
+        socket.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+  });
+
+  function sendRaw(conn, payload) {
+    const ws = conn.ws;
+    if (ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(payload);
+    } catch {
+      counters.socketErrors += 1;
+    }
+  }
+
+  function sendJsonTo(conn, obj) {
+    sendRaw(conn, JSON.stringify(obj));
+  }
+
+  function fail(conn, code, message, closeCode = 1008) {
+    if (conn.closing) return;
+    conn.closing = true;
+    if (conn.helloTimer) {
+      clearTimeout(conn.helloTimer);
+      conn.helloTimer = null;
+    }
+    counters.errorsSent += 1;
+    sendJsonTo(conn, { t: 'error', v: 1, code, message });
+    const ws = conn.ws;
+    const force = setTimeout(() => {
+      try {
+        ws.terminate();
+      } catch {
+        /* ignore */
+      }
+    }, 1000);
+    force.unref?.();
+    ws.once('close', () => clearTimeout(force));
+    try {
+      if (ws.readyState === WebSocket.OPEN) ws.close(closeCode, code);
+    } catch {
+      try {
+        ws.terminate();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  // ws 8.x: ao exceder maxPayload o receiver emite 'error' e o ws fecha com
+  // 1009. Interceptamos antes (prepend) ainda em OPEN para avisar too_large.
+  function watchTooLarge(conn) {
+    const receiver = conn.ws._receiver;
+    if (!receiver || typeof receiver.prependListener !== 'function') return;
+    receiver.prependListener('error', (err) => {
+      if (conn.closing) return;
+      if (!err || err.message !== 'Max payload size exceeded') return;
+      conn.closing = true;
+      if (conn.helloTimer) {
+        clearTimeout(conn.helloTimer);
+        conn.helloTimer = null;
+      }
+      counters.errorsSent += 1;
+      sendJsonTo(conn, {
+        t: 'error',
+        v: 1,
+        code: 'too_large',
+        message: 'Mensagem maior que 4096 bytes',
+      });
+      const ws = conn.ws;
+      const force = setTimeout(() => {
+        try {
+          ws.terminate();
+        } catch {
+          /* ignore */
+        }
+      }, 1000);
+      force.unref?.();
+      ws.once('close', () => clearTimeout(force));
+    });
+  }
+
+  // --------------------------------------------------------------- conexão
+
+  function onConnection(ws) {
+    try {
+      ws._socket?.setNoDelay(true);
+    } catch {
+      /* ignore */
+    }
+    const now = performance.now();
+    const conn = {
+      ws,
+      joined: false,
+      closing: false,
+      alive: true,
+      room: null,
+      id: 0,
+      name: '',
+      helloTimer: null,
+      lastBusyAt: -Infinity,
+      textBucket: makeBucket(TEXT_RATE, now),
+      audioBucket: makeBucket(AUDIO_RATE, now),
+    };
+    connections.add(conn);
+    counters.connectionsTotal += 1;
+
+    conn.helloTimer = setTimeout(() => {
+      if (!conn.joined && !conn.closing) {
+        fail(conn, 'bad_hello', 'Hello não recebido a tempo');
+      }
+    }, helloTimeoutMs);
+    conn.helloTimer.unref?.();
+
+    ws.on('pong', () => {
+      conn.alive = true;
+    });
+    ws.on('error', () => {
+      counters.socketErrors += 1;
+    });
+    ws.on('close', () => {
+      cleanupConnection(conn);
+    });
+    ws.on('message', (data, isBinary) => {
+      try {
+        handleMessage(conn, data, isBinary);
+      } catch (err) {
+        // Um cliente nunca deve derrubar o servidor.
+        counters.handlerErrors += 1;
+        emit('error', { event: 'message_handler_error', name: err?.name ?? 'Error' });
+        conn.closing = true;
+        try {
+          ws.close(1011, 'internal_error');
+        } catch {
+          /* ignore */
+        }
+        const force = setTimeout(() => {
+          try {
+            ws.terminate();
+          } catch {
+            /* ignore */
+          }
+        }, 1000);
+        force.unref?.();
+        ws.once('close', () => clearTimeout(force));
+      }
+    });
+
+    watchTooLarge(conn);
+  }
+
+  function makeBucket(rate, now) {
+    return { tokens: rate.capacity, capacity: rate.capacity, refillPerSecond: rate.refillPerSecond, last: now };
+  }
+
+  function takeToken(bucket, now) {
+    const elapsedSec = (now - bucket.last) / 1000;
+    if (elapsedSec > 0) {
+      bucket.tokens = Math.min(bucket.capacity, bucket.tokens + elapsedSec * bucket.refillPerSecond);
+      bucket.last = now;
+    }
+    if (bucket.tokens >= 1) {
+      bucket.tokens -= 1;
+      return true;
+    }
+    return false;
+  }
+
+  function rateLimit(conn) {
+    counters.rateLimited += 1;
+    fail(conn, 'rate_limited', 'Muitas mensagens; tente novamente mais tarde');
+  }
+
+  function handleMessage(conn, data, isBinary) {
+    if (conn.closing) return;
+    if (conn.ws.readyState !== WebSocket.OPEN) return;
+    const now = performance.now();
+    if (isBinary) {
+      if (!takeToken(conn.audioBucket, now)) {
+        rateLimit(conn);
+        return;
+      }
+      handleAudio(conn, data, now);
+    } else {
+      if (!takeToken(conn.textBucket, now)) {
+        rateLimit(conn);
+        return;
+      }
+      handleText(conn, data);
+    }
+  }
+
+  function handleText(conn, data) {
+    let msg;
+    try {
+      msg = JSON.parse(data.toString('utf8'));
+    } catch {
+      if (!conn.joined) {
+        fail(conn, 'bad_hello', 'Primeira mensagem deve ser hello em JSON válido');
+      }
+      // Após o hello, JSON inválido é ignorado.
+      return;
+    }
+
+    const isObject = msg !== null && typeof msg === 'object' && !Array.isArray(msg);
+
+    if (!conn.joined) {
+      if (!isObject || msg.t !== 'hello') {
+        fail(conn, 'bad_hello', 'Primeira mensagem deve ser hello');
+        return;
+      }
+      handleHello(conn, msg);
+      return;
+    }
+
+    if (!isObject) return;
+    if (msg.t === 'ping') {
+      sendJsonTo(conn, { t: 'pong', v: 1 });
+      return;
+    }
+    // hello repetido e mensagens desconhecidas são ignorados.
+  }
+
+  function sanitizeName(input) {
+    if (typeof input !== 'string') return DEFAULT_NAME;
+    let name = input.replace(CONTROL_OR_FORMAT_RE, '').trim();
+    if (name.length === 0) return DEFAULT_NAME;
+    const chars = Array.from(name);
+    if (chars.length > MAX_NAME_LENGTH) {
+      name = chars.slice(0, MAX_NAME_LENGTH).join('').trim();
+    }
+    return name.length === 0 ? DEFAULT_NAME : name;
+  }
+
+  function handleHello(conn, msg) {
+    if (msg.v !== 1) {
+      fail(conn, 'bad_hello', 'Versão do protocolo não suportada');
+      return;
+    }
+    const roomCode = msg.room;
+    if (typeof roomCode !== 'string' || !ROOM_RE.test(roomCode)) {
+      fail(conn, 'bad_room', 'Sala deve ter exatamente 6 dígitos');
+      return;
+    }
+    const id = msg.id;
+    if (!Number.isInteger(id) || id < 1 || id > 65535) {
+      fail(conn, 'bad_id', 'ID deve ser inteiro entre 1 e 65535');
+      return;
+    }
+    const name = sanitizeName(msg.name);
+
+    let room = rooms.get(roomCode);
+    if (!room && rooms.size >= maxRooms) {
+      fail(conn, 'server_busy', SERVER_BUSY_MESSAGE);
+      return;
+    }
+    if (room && room.clients.size >= MAX_CLIENTS_PER_ROOM) {
+      fail(conn, 'room_full', 'Sala cheia (máximo de 8 participantes)');
+      return;
+    }
+
+    let assignedId = id;
+    if (room) {
+      while (roomHasId(room, assignedId)) {
+        assignedId = assignedId >= 65535 ? 1 : assignedId + 1;
+      }
+    } else {
+      room = { code: roomCode, clients: new Map(), floor: null };
+      rooms.set(roomCode, room);
+    }
+
+    conn.joined = true;
+    conn.id = assignedId;
+    conn.name = name;
+    conn.room = room;
+    if (conn.helloTimer) {
+      clearTimeout(conn.helloTimer);
+      conn.helloTimer = null;
+    }
+    // Map mantém a ordem estável de entrada na sala.
+    room.clients.set(conn.ws, conn);
+    counters.hellosAccepted += 1;
+
+    sendJsonTo(conn, { t: 'welcome', v: 1, id: assignedId, room: roomCode });
+    broadcastPresence(room);
+  }
+
+  function roomHasId(room, id) {
+    for (const c of room.clients.values()) {
+      if (c.id === id) return true;
+    }
+    return false;
+  }
+
+  function broadcastPresence(room) {
+    const peers = [];
+    for (const c of room.clients.values()) {
+      peers.push({ id: c.id, name: c.name });
+    }
+    const payload = JSON.stringify({ t: 'presence', v: 1, peers });
+    for (const c of room.clients.values()) {
+      sendRaw(c, payload);
+    }
+  }
+
+  function handleAudio(conn, data, now) {
+    if (!conn.joined) {
+      fail(conn, 'bad_hello', 'Envie hello antes de qualquer áudio');
+      return;
+    }
+    if (data.length !== AUDIO_PACKET_BYTES || data[0] !== AUDIO_TYPE_BYTE) {
+      fail(conn, 'bad_audio', 'Pacote de áudio inválido (esperado 325 bytes, tipo 0x01)');
+      return;
+    }
+
+    const room = conn.room;
+    let floor = room.floor;
+    if (floor !== null && now - floor.lastAt > floorMs) {
+      floor = null;
+      room.floor = null;
+    }
+
+    if (floor === null) {
+      room.floor = { senderId: conn.id, lastAt: now };
+    } else if (floor.senderId === conn.id) {
+      floor.lastAt = now;
+    } else {
+      // Outro participante está falando: descarta e avisa no máximo 1x a cada
+      // busyThrottleMs (sem tocar no lastAt de quem detém o floor).
+      counters.audioBusyDrops += 1;
+      if (now - conn.lastBusyAt >= busyThrottleMs) {
+        conn.lastBusyAt = now;
+        sendRaw(conn, BUSY_FRAME);
+      }
+      return;
+    }
+
+    // Sobrescreve o senderId com o id autenticado desta conexão. Uma cópia de
+    // 325 B por quadro aceito; sem decodificar, sem logar, sem timers/filas.
+    const packet = Buffer.allocUnsafe(AUDIO_PACKET_BYTES);
+    data.copy(packet);
+    packet.writeUInt16BE(conn.id, 1);
+    counters.audioFramesAccepted += 1;
+    relayAudio(room, conn, packet);
+  }
+
+  function relayAudio(room, sender, packet) {
+    for (const c of room.clients.values()) {
+      if (c === sender) continue; // nunca ecoa ao remetente
+      const ws = c.ws;
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      // Backpressure: pula o quadro para quem está com o socket acumulado,
+      // em vez de enfileirar áudio atrasado.
+      if (ws.bufferedAmount > audioBackpressureBytes) {
+        counters.audioBackpressureSkips += 1;
+        continue;
+      }
+      try {
+        ws.send(packet, { binary: true });
+      } catch {
+        counters.socketErrors += 1;
+      }
+    }
+  }
+
+  function cleanupConnection(conn) {
+    if (!connections.delete(conn)) return;
+    if (conn.helloTimer) {
+      clearTimeout(conn.helloTimer);
+      conn.helloTimer = null;
+    }
+    if (!conn.joined) return;
+
+    const room = conn.room;
+    conn.joined = false;
+    conn.room = null;
+    room.clients.delete(conn.ws);
+    if (room.clients.size === 0) {
+      rooms.delete(room.code);
+      return;
+    }
+    if (room.floor && room.floor.senderId === conn.id) {
+      room.floor = null;
+    }
+    broadcastPresence(room);
+  }
+
+  // ------------------------------------------------------------- heartbeat
+
+  function heartbeatTick() {
+    for (const conn of connections) {
+      const ws = conn.ws;
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      if (!conn.alive) {
+        try {
+          ws.terminate();
+        } catch {
+          /* ignore */
+        }
+        continue;
+      }
+      conn.alive = false;
+      try {
+        ws.ping();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function statsTick() {
+    const s = stats();
+    const fingerprint = Object.values(s).join('/');
+    if (fingerprint === lastStatsFingerprint) return;
+    lastStatsFingerprint = fingerprint;
+    emit('info', { event: 'stats', ...s });
+  }
+
+  // ----------------------------------------------------------- ciclo de vida
+
+  function listen() {
+    if (closing) return Promise.reject(new Error('Servidor encerrado'));
+    if (listenPromise) return listenPromise;
+    listenPromise = new Promise((resolve, reject) => {
+      const onError = (err) => {
+        server.removeListener('listening', onListening);
+        reject(err);
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
+        const address = server.address();
+        heartbeatTimer = setInterval(heartbeatTick, heartbeatMs);
+        heartbeatTimer.unref?.();
+        if (statsIntervalMs > 0) {
+          statsTimer = setInterval(statsTick, statsIntervalMs);
+          statsTimer.unref?.();
+        }
+        // Sem host/IP nem qualquer dado de cliente: só a porta efetiva.
+        emit('info', {
+          event: 'listening',
+          port: address && typeof address === 'object' ? address.port : port,
+        });
+        resolve(address);
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(port, host);
+    });
+    return listenPromise;
+  }
+
+  server.on('error', (err) => {
+    emit('error', { event: 'http_server_error', code: err?.code ?? 'ERR' });
+  });
+
+  function waitForAllClosed(conns, timeoutMs) {
+    const pending = conns.filter((c) => c.ws.readyState !== WebSocket.CLOSED);
+    if (pending.length === 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      let remaining = pending.length;
+      const timer = setTimeout(resolve, timeoutMs);
+      timer.unref?.();
+      for (const c of pending) {
+        c.ws.once('close', () => {
+          remaining -= 1;
+          if (remaining === 0) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      }
+    });
+  }
+
+  function close() {
+    if (closePromise) return closePromise;
+    closing = true;
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (statsTimer) {
+      clearInterval(statsTimer);
+      statsTimer = null;
+    }
+    closePromise = (async () => {
+      const open = [...connections];
+      for (const conn of open) {
+        conn.closing = true;
+        if (conn.helloTimer) {
+          clearTimeout(conn.helloTimer);
+          conn.helloTimer = null;
+        }
+        const ws = conn.ws;
+        try {
+          if (ws.readyState === WebSocket.OPEN) ws.close(1001, 'server_shutdown');
+        } catch {
+          /* ignore */
+        }
+      }
+      await waitForAllClosed(open, 300);
+      for (const conn of [...connections]) {
+        try {
+          conn.ws.terminate();
+        } catch {
+          /* ignore */
+        }
+      }
+      await waitForAllClosed([...connections], 300);
+      if (server.listening) {
+        await new Promise((resolve) => {
+          // Conexões TCP ociosas (sem requisição/upgrade) não podem segurar o
+          // encerramento; em último caso são destruídas após 250 ms.
+          const forceTimer = setTimeout(() => server.closeAllConnections?.(), 250);
+          forceTimer.unref?.();
+          server.close(() => {
+            clearTimeout(forceTimer);
+            resolve();
+          });
+          server.closeIdleConnections?.();
+        });
+      }
+      server.closeAllConnections?.();
+      try {
+        wss.close();
+      } catch {
+        /* ignore */
+      }
+      rooms.clear();
+      emit('info', { event: 'shutdown', ...stats() });
+    })();
+    return closePromise;
+  }
+
+  return {
+    server,
+    wss,
+    listen,
+    close,
+    address: () => server.address(),
+    stats,
+  };
+}

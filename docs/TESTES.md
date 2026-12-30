@@ -1,0 +1,367 @@
+# Testes e QA — Radinho 1.0.0
+
+Última atualização: 30/12/2026. Este documento registra o que foi testado, os
+resultados reais, as correções feitas após cada rodada de QA e o que ainda
+depende de aparelhos físicos.
+
+## 1. Resumo executivo
+
+| Frente | Resultado |
+| --- | --- |
+| Servidor relay (`server/`) | **36/36 testes** de integração passando; `npm audit --omit=dev` sem vulnerabilidades; QA independente aprovado com ressalvas operacionais |
+| App Android — testes JVM | **67/67 testes** passando (`testDebugUnitTest`) |
+| App Android — lint | **0 erros**, 20 avisos benignos |
+| App Android — build release | `BUILD SUCCESSFUL`; APK assinado v2 (`CN=Radinho`), 11.790.679 bytes (~11,2 MB) |
+| QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
+| Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
+| Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
+
+## 2. Ambiente
+
+- Alpine Linux (aarch64), Node.js v26.15.1, npm 12.2.3, JDK 17, Android SDK
+  `compileSdk 35` / build-tools 35.0.0, Gradle 8.11.1.
+- Sem `/dev/kvm` e sem imagens de sistema Android: não foi possível rodar
+  emulador nem instrumentação (`androidTest`).
+- O `aapt2` x86_64 do SDK roda via emulação neste sandbox; os builds usam
+  `-Pandroid.aapt2FromMavenOverride=/workspace/tools/aapt2`. Isso é específico
+  do ambiente e não está no projeto.
+- Sem Docker/Podman.
+
+## 3. Servidor relay
+
+Comandos:
+
+```bash
+cd server
+npm ci
+npm test
+npm audit --omit=dev
+node --check src/relay.js src/index.js test/relay.test.js
+```
+
+Resultados:
+
+- `npm test`: **36 testes, 36 pass, 0 fail** (execuções repetidas estáveis,
+  ~4,5 s).
+- `npm audit --omit=dev`: **0 vulnerabilidades** (1 dependência de produção:
+  `ws@8.23.4`).
+- Build de produção simulado: cópia de `package.json`, `package-lock.json` e
+  `src/` + `npm ci --omit=dev` (produção) OK; processo real respondeu
+  `/health`, fez `hello`/`welcome`/`presence`/`ping`/`pong` e encerrou com
+  `SIGTERM` (close `1001`, exit 0). Falhas fatais (`uncaughtException`/
+  `unhandledRejection`) agora encerram com código 1 e log sem PII.
+
+### 3.1 QA independente do servidor (1ª rodada — antes do endurecimento)
+
+- 30/30 testes em 4 execuções; 7 cenários E2E independentes aprovados.
+- **Streaming:** 1º quadro de A chegou a B em 1,11–2,02 ms, ~169–170 ms antes
+  de A enviar o último; 10/10 em ordem, sem duplicação, sem eco, `senderId`
+  sobrescrito, 325 B preservados.
+- **Carga:** 2 salas × 8 clientes, 450 quadros de 325 B a 50 q/s por ~9 s:
+  6.300/6.300 entregas, zero perda/duplicação/ordem; latência de relay
+  **p50 1,15 ms · p95 4,76 ms · p99 8,45 ms · máx 32,87 ms**; RSS ~72 MB; CPU
+  ~4,3% de 1 núcleo; `/health` limpo depois.
+- **Backpressure:** com `bufferedAmount > 8192`, 50 quadros pulados só para o
+  receptor lento; outro receptor recebeu 50/50 com p50 0,47 ms; controle
+  (`pong`/`busy`/`presence`) continuou chegando; sem backlog antigo ao
+  normalizar.
+- **Limites/robustez:** hello timeout em 5003 ms; payload 4096 B aceito, 4097 B
+  → `too_large` + 1009; binário inválido → `bad_audio`; rate limit sem afetar
+  50 q/s; fechamento gracioso com conexão TCP ociosa.
+- **Logs:** apenas 2 linhas JSON (`listening`, `shutdown`) sem nome, sala, IP ou
+  áudio.
+- Veredito: **aprovado com ressalvas** (nenhum crítico/alto; proteção de borda
+  Cloudflare recomendada; achados baixos corrigidos em seguida).
+
+### 3.2 Endurecimento pós-QA (implementado e testado)
+
+- `Origin` presente no upgrade → `403 forbidden_origin`.
+- Limites globais configuráveis: `maxConnections=500`, `maxRooms=500`,
+  `maxPendingHellos=100`; excesso → `503 server_busy` ou `error/server_busy` +
+  1008.
+- Nomes removem controles C0/C1 e formatação Unicode `Cf` (RLO, ZWSP, ZWJ,
+  isolates, BOM).
+- `uncaughtException`/`unhandledRejection` → shutdown gracioso/forçado com
+  exit 1, sem PII.
+- **6 novos testes** (total 36) cobrindo `Origin`, validação dos limites,
+  `maxConnections`, `maxPendingHellos`, `maxRooms` e nomes Unicode.
+
+### 3.3 Ressalvas operacionais do servidor
+
+- Exige Rate Limiting/WAF no hostname público (Cloudflare) e nunca expor a
+  porta 8080; os limites do processo são a última barreira, não substituem
+  proteção por IP.
+- TLS é terminado no edge (Cloudflare Tunnel); o processo fala HTTP/WS na rede
+  interna. Use sempre `wss://`.
+- Instância única em memória: reinício derruba as salas; múltiplas réplicas sem
+  afinidade quebram o relay.
+- `too_large` depende de detalhe interno da `ws` 8.23.4 (fixada no lock); se
+  mudar, o cliente ainda fecha com 1009, mas sem o JSON `too_large`.
+- Docker build não executado neste ambiente.
+
+## 4. App Android
+
+Comando de build limpo:
+
+```bash
+cd /workspace/radinho
+./gradlew clean testDebugUnitTest lintDebug assembleRelease --no-daemon \
+  -Pandroid.aapt2FromMavenOverride=/workspace/tools/aapt2
+```
+
+Resultado (build limpo independente + build final após B1–B3): **`BUILD SUCCESSFUL`**,
+**67 testes, 0 falhas, 0 erros, 0 ignorados**.
+
+| Classe de teste | Testes | Cobertura principal |
+| --- | ---: | --- |
+| `G711Test` | 5 | µ-law: valores conhecidos, round-trip, SNR |
+| `AudioPacketTest` | 9 | pacote 325 B, cabeçalho BE, `withSenderId`, rejeições |
+| `ProtocolTest` | 15 | JSON, hello/presence/error, nome/sala/id, URL/TLS, descoberta, IP:porta |
+| `LocalHubTest` | 9 | hello/welcome/presence, colisão de id, relay sem eco, floor 350 ms/busy 250 ms, lotação, streaming, peer lento/backpressure, pipe real |
+| `PlaybackQueueTest` | 3 | primeiro quadro imediato, limite ~120 ms, descarte do mais antigo |
+| `ServicePolicyTest` | 7 | notificação/banner, minimizar x encerrar, backoff, foco de áudio |
+| `RealtimeTransportTest` | 7 | timeout real com `ServerSocket` (hub e cliente), framing, fechamento, roster autenticado com tag |
+| `AutoPolicyTest` | 12 | prioridade Wi‑Fi > BT > Internet, host por `node`, ordem de nome BT, backoff, textos e anúncio `auto`/`node`, legendas de alcance, seleção host × cliente, guarda de tentativa BT, backoff de host, modo inicial AUTO |
+
+- **Lint:** 0 erros; 20 warnings (dependências mais novas, `UseKtx`,
+  `UnusedResources`, `InlinedApi` de FGS, `DataExtractionRules`,
+  `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
+- **APK:** `app/build/outputs/apk/release/app-release.apk` —
+  **11.790.679 bytes**, SHA-256
+  `5f737869d018823cf11f93d8186c7b1af0934c5c4f68282c171092ebf8a7d5a8`.
+  `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
+  `app.radinho.ptt`, versionCode 1, versionName 1.0.0, minSdk 26, targetSdk 35,
+  label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
+  `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
+  singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
+  `BLUETOOTH`/`BLUETOOTH_ADMIN` limitadas a API 30 + `BLUETOOTH_CONNECT`,
+  `CHANGE_WIFI_MULTICAST_STATE`, `android.hardware.microphone` obrigatório.
+  Sem keystore, `local.properties`, `.env` ou segredo dentro do APK/repo
+  versionável.
+
+### 4.1 1ª rodada de QA independente do app (45 testes — antes das correções)
+
+Build limpo `BUILD SUCCESSFUL`, 45/45 testes, lint 0 erros, APK v2 válido;
+veredito **aprovado com ressalvas**, com estes achados:
+
+- **Alto A1:** timeout de hello/welcome de 5 s não interrompia `InputStream.read()`
+  em TCP/RFCOMM (comprovado com `ServerSocket` real: 10 s em vez de 300 ms).
+- **Médios:** M1 descoberta UDP sem `MulticastLock`; M2 corrida start × cleanup
+  dos hosts; M3 `AudioCapture` sem proteção de exceções e `release()` com
+  `runBlocking` na main; M4 escrita bloqueante sem backpressure no hub local;
+  M5 `ws://` público aceito em release.
+- **Baixos/UX:** S6–S16 e U1–U18 (WebSocket sem limites, notificação pública na
+  tela bloqueada, foco sem listener, validações de nome/discovery/versão,
+  acessibilidade do PTT/código/switch, textos longos, botão de servidor sem
+  teste, banner “em segundo plano”, etc.).
+
+### 4.2 Correções aplicadas após a 1ª rodada
+
+- **A1:** `JoinHandshake.awaitWelcome` e `LocalHub.readFirstWithTimeout` usam
+  watchdog que **fecha o transporte/link** no prazo; `RealtimeTransportTest`
+  prova com `ServerSocket` real (hub fecha conexão silenciosa em ~200 ms;
+  cliente falha em ~250 ms com servidor mudo).
+- **M1:** `CHANGE_WIFI_MULTICAST_STATE` + `MulticastLock` em `WifiDiscovery` e
+  `WifiHostManager`, com release em `finally`/`stop()`.
+- **M2:** `HostStartGate` coordenado nos hosts Wi-Fi/Bluetooth; `RadioService`
+  confere identidade da sessão antes de atualizar endereço/nome.
+- **M3:** `AudioCapture` protege `read`/`onFrame`/`onError`; `release()` de
+  captura e reprodução não usa mais `runBlocking` na main (join/limpeza em IO);
+  falha de `AudioPlayer.prepare` gera aviso.
+- **M4:** `LocalHub` com fila de controle (32, prioridade) + fila de áudio (16,
+  descarte do excesso) e writer por peer; `slowPeerDoesNotDelayOthers...`
+  comprova que peer lento não atrasa os demais.
+- **M5:** `ServerUrl.check/normalize(raw, allowPublicPlaintext)`; em release
+  `ws://`/`http://` só para loopback/faixas privadas/link-local/`.local` (e ULA
+  IPv6), com aviso visual “Sem TLS”; host público é recusado com mensagem clara.
+- **S6:** fila de texto limitada (64), limite de 4096 B e validação do binário
+  (325 B, tipo `0x01`) antes de copiar; helper `WebSocketFrames` testado.
+- **S8:** notificação e canal com visibilidade `PRIVATE`.
+- **S9:** accept loops com backoff, parada após 5 falhas e saída em
+  `SecurityException`/parada.
+- **S10:** `OnAudioFocusChangeListener` via `AudioFocusPolicy` (testado): perda
+  para captura e silencia; ganho restaura.
+- **S11/S15/S16:** nomes removem `Cf`/bidi/zero-width; `parseIntExact` rejeita
+  frações; hub exige `hello.v == 1`.
+- **S12/S14:** wake lock com timeout de 12 h; removido `bluetooth_le`; incluído
+  `android.hardware.microphone` obrigatório.
+- **B1–B3:** fechamento seguro em corrida `close()` × `connect()`; host
+  Bluetooth ignora não pareados; reconexão reenvia `myId` adotado.
+- **U1–U18:** teste de conexão do servidor, texto de ajuda curto, permissões
+  com “Tentar novamente” e retomada, `start*` retorna booleano com erro visível,
+  banner “Canal ativo” com estados reais, PTT com semântica de TalkBack e
+  `stateDescription`, `liveRegion` em status/avisos, `CodeInput` com
+  `stateDescription`, switch “Toque para falar” com linha `toggleable`, cartão
+  de espera Wi-Fi com endereço em destaque, textos padronizados, snackbar com
+  `imePadding`, placeholder de nome, anéis do PTT só quando ativo, adaptação
+  para telas baixas/fonte grande.
+
+### 4.3 Novo modo Automático e UI minimalista
+
+- Home com grade 2×2: **Automático** (padrão, “Melhor sinal”), **Wi‑Fi local**
+  (“Sinal bom · ~50 m”), **Bluetooth** (“Sinal bom · ~10 m”) e **Internet**
+  (“Qualquer distância”).
+- Automático com um único botão **Entrar** (zero configuração para perto):
+  hosts locais Wi‑Fi (TCP 8989..8998 + UDP 8988 com `auto:1,node`) e Bluetooth
+  (RFCOMM) ativos; Wi‑Fi elege host pelo menor `node`; Bluetooth pelo nome de
+  adaptador; fallback Internet (3/5/10 s) somente com código de 6 dígitos +
+  servidor; troca automática Wi‑Fi > Bluetooth > Internet com aviso “Trocando
+  para…” e uma única sessão de áudio ativa.
+- Código de internet opcional e escondido em “Código para internet”; painéis
+  manuais sem parágrafos; dica do canal em uma linha.
+- `DEFAULT_RELAY_URL` via `RADINHO_DEFAULT_RELAY_URL` no build permite Internet
+  zero-config quando o operador define a URL pública (vazio neste APK).
+- Testes: `AutoPolicyTest` (12) + ampliações em `ProtocolTest`,
+  `ServicePolicyTest` e `RealtimeTransportTest` (7).
+
+## 5. Revisão de segurança e UX (1ª rodada)
+
+- **Segurança:** 0 críticos, 2 altos (S1 TLS/cleartext; S2 timeout de hello/DoS
+  local), 9 médios, 6 baixos. S1/S2 e os médios S3–S11 foram tratados (S3/S4/S5
+  no servidor/hub; S6–S11 no app); S4 (força bruta/abuso por IP) permanece
+  dependente de Rate Limiting/WAF na Cloudflare, documentado.
+- **UX/acessibilidade:** 0 altos, 13 médios, 6 baixos. U1–U18 aplicados; U9
+  (telas pequenas/fonte grande) atendido parcialmente (modo compacto, sem
+  validação visual em dispositivo).
+
+## 6. Revalidações independentes pós-correções
+
+- **Servidor:** 36/36 testes reexecutados pelo orquestrador após o endurecimento
+  (`npm test`) e `npm audit` sem vulnerabilidades.
+- **App — 2ª rodada (QA independente, 62 testes):** `testDebugUnitTest
+  --rerun-tasks` OK, 62/62, lint 0 erros, APK/hash conferidos. Veredito:
+  **aprovado com ressalvas**. Correções anteriores confirmadas (A1, M1, M2,
+  B1–B3, S6, S8, S9, S11, S15, S16). Novos achados reais no Automático:
+  - **A1 (alto):** `onEnded` do `AutoController` não chamava `close()`, vazando
+    `AudioRecord`/`AudioTrack`/transporte a cada queda/retry.
+  - **A2 (alto):** corrida entre timeout do probe Bluetooth (6,5 s) e promoção
+    da sessão podia deixar `activeTransport=BLUETOOTH` órfão e travar o canal.
+  - **M1:** contagem bruta de sockets (antes do `hello`) iniciava host/trocava
+    transporte com conexão silenciosa.
+  - **M2:** `hostSession` ficava bloqueado quando havia sessão cliente ativa
+    (peer local órfão / prioridade Wi‑Fi ignorada).
+  - **M3:** fila de áudio do `LocalHub` (16 quadros/320 ms) descartava o quadro
+    novo em vez do mais antigo.
+  - **M4:** `ServerUrl` aceitava hostnames públicos iniciados por `fc`/`fd`/
+    `fe8..feb` como se fossem IPv6 privados (`ws://` bypass).
+  - **M5:** mute por perda de foco não era aplicado a sessões Automático
+    criadas depois.
+  - **M6:** falha fatal/start dos hosts no Automático era silenciosa e o host
+    não era recriado.
+  - **M7:** `RadinhoViewModel` iniciava em `Mode.INTERNET` (deveria ser AUTO).
+  - **M8:** AutoPanel mostrava “Código incompleto” com campo oculto e usava
+    código antigo escondido.
+- **Correções finais aplicadas (todas):** `close()` em todo `onEnded`;
+  `AutoAttemptGuard` + `abortBtAttempt` recalculando o transporte;
+  `LocalHub.RosterPeer` com tag (`wifi`/`bt`/`host`) e contagem só de
+  participantes autenticados; `AutoPolicy.select` escolhendo uma única sessão
+  (host vence empate, cliente Wi‑Fi pausa host BT); fila de áudio com 6 quadros
+  descartando o mais antigo; `isLocalOrPrivateHost` só aplica faixas IPv6 a
+  literais com `:`; mute desejado propagado a novas sessões; recuperação de
+  hosts com backoff 2 s → 5 s → 10 s; `mode = Mode.AUTO` como padrão no
+  ViewModel; AutoPanel só usa código visível e completo.
+- **App — 3ª checagem (revisão dirigida da QA):** os 11 itens foram
+  confirmados; `testDebugUnitTest --rerun-tasks` OK (66 testes naquele momento).
+  Achados residuais: **B1 (médio)** snapshots do roster podiam ser aplicados
+  fora de ordem e deixar contagem fantasma; **B2 (baixo)** `hostSession.onEnded`
+  não reavaliava o roster; **B3 (baixo)** `markEstablished()` retornava `true`
+  em chamadas repetidas. Todos corrigidos:
+  - `LocalHub` atribui `rosterVersion` monotônico dentro do mesmíssimo
+    `mutex.withLock` que captura o snapshot e entrega `(version, roster)`;
+    `AutoController` usa `RosterOrder` e só aceita versões estritamente maiores.
+  - `hostSession.onEnded` chama `onLocalHostCountsChanged()` além de
+    `updateActive()`.
+  - `AutoAttemptGuard.markEstablished()` retorna `false` se já estabelecido ou
+    abortado.
+  - Novos testes: `AutoPolicyTest.rosterOrderIgnoresOldOutOfOrderSnapshots`
+    (AutoPolicyTest vai a 12) e verificação de versões crescentes/roster final
+    em `RealtimeTransportTest`.
+- **Build final (orquestrador + agente):** `BUILD SUCCESSFUL`, **67/67 testes**
+  (0 falhas), lint 0 erros/20 warnings, APK 11.790.679 bytes, SHA-256
+  `5f737869d018823cf11f93d8186c7b1af0934c5c4f68282c171092ebf8a7d5a8`.
+  A QA independente não rodou uma 4ª rodada após B1–B3; as três correções são
+  pequenas, têm testes JVM e foram revisadas pelo orquestrador.
+
+## 7. Cobertura e lacunas
+
+**Coberto por testes automatizados JVM/servidor:**
+
+- G.711, pacote de áudio, framing, JSON, validações, URL/TLS, descoberta.
+- Hub local: handshake, presença, colisão de id, limite de 8, relay com
+  `senderId` sobrescrito e sem eco, floor/busy, streaming quadro a quadro,
+  backpressure, timeout real em socket.
+- Filas de reprodução, políticas de reconexão/backoff, notificação/banner,
+  foco de áudio e regras puras do Automático.
+- Servidor: HTTP, WS, salas, isolamento, limites, `Origin`, rate limit,
+  backpressure, shutdown, logs, streaming e carga.
+
+**Não coberto (exige aparelho/emulador):**
+
+- `AudioRecord`/`AudioTrack` reais: latência audível, AEC/NoiseSuppressor,
+  rota de saída, primeiro quadro ouvido, tela apagada.
+- `ChannelSession` completo em Android real; `WebSocketTransport`/OkHttp real
+  (TLS, ping, reconexão, handover Wi‑Fi ↔ 4G).
+- Sockets TCP/RFCOMM reais, pareamento, `MulticastLock`/broadcast UDP em
+  roteadores/hotspots e AP isolation.
+- `RadioService` em foreground: notificação, ação Encerrar, swipe de recentes,
+  wake/wifi locks, permissões Android 13/14, fabricantes agressivos.
+- **AutoController**: hosts concorrentes, probes Bluetooth, tempos de troca,
+  fallback Internet em campo.
+- UI Compose em dispositivo: TalkBack, fontes grandes, rotação, teclado,
+  animações, ícone/launcher.
+
+## 8. Roteiro de teste manual em dois celulares reais
+
+Pré-requisitos: dois Android 8.0+ com o APK instalado; opcionalmente um
+servidor relay publicado e `RADINHO_DEFAULT_RELAY_URL` definido no build (ou URL
+configurada em Configurações).
+
+1. **Automático zero-config (Wi‑Fi local):** mesma rede Wi‑Fi; abrir o app nos
+   dois; tocar **Entrar**; conceder microfone/notificações (e Bluetooth). Devem
+   se encontrar em poucos segundos e mostrar “via Wi‑Fi local” e 2/8. Segurar
+   **Falar** em um e confirmar áudio ao vivo no outro; soltar; alternar.
+2. **Segundo plano:** com o canal ativo, bloquear a tela, ir para a Home e
+   remover o Radinho dos recentes. Falar do outro celular e confirmar que o
+   primeiro continua tocando e a notificação mostra “X está falando…”. Tocar na
+   notificação e voltar ao canal; encerrar pela ação da notificação.
+3. **Automático Bluetooth:** desligar Wi‑Fi (ou sair da rede) nos dois, manter
+   Bluetooth ligado e aparelhos pareados. O app deve abrir o host Bluetooth e,
+   após “Trocando para Bluetooth…”, conversar. Testar também abrir o app com
+   Bluetooth desligado e ativar depois. Anotar aparelhos com nomes de adaptador
+   iguais (limitação conhecida).
+4. **Automático Internet (se houver servidor):** em Configurações, salvar URL
+   (ou usar a padrão do build) e **Testar conexão**. Em Automático, abrir
+   “Código para internet”, sortear/digitar o mesmo código nos dois e entrar.
+   Com um celular no 4G e outro no Wi‑Fi, confirmar “via Internet”. Aproximar os
+   dois na mesma rede Wi‑Fi e confirmar upgrade para “via Wi‑Fi local”; desligar
+   Wi‑Fi de um e confirmar retorno para Internet/Bluetooth.
+5. **Queda de rede:** durante canal Internet, ativar modo avião por ~10 s e
+   desativar; confirmar “Tentando reconectar…”/“Trocando para Internet…” e
+   retomada do áudio.
+6. **Manuais:** Wi‑Fi local (Abrir canal → IP:porta → Entrar/listar host e
+   entrada manual), Bluetooth (Abrir canal → Entrar → aparelho pareado) e
+   Internet (código + Sortear/Entrar).
+7. **Bordas:** negar microfone, negar notificações, negar Bluetooth no
+   Automático, revogar permissão com canal ativo, “Forçar parada” (limitação
+   esperada), economia de bateria agressiva, chamada telefônica durante PTT.
+8. **Latência/fluidez:** medir percepção de imediatismo ao segurar/soltar;
+   verificar se o primeiro quadro toca enquanto o outro ainda fala; verificar se
+   o botão responde no toque e se a UI permanece fluida.
+
+## 9. Veredito e riscos residuais
+
+- **Servidor:** aprovado (36/36), com ressalvas operacionais (WAF/Cloudflare,
+  instância única, TLS no edge, Docker não construído aqui).
+- **App:** **aprovado com ressalvas** em build/testes JVM/lint/APK e revisões
+  estáticas (QA independente + checagem dirigida); **requer validação em dois
+  aparelhos reais** para o caminho de rádio (áudio, RFCOMM, UDP, foreground,
+  troca automática). Nenhum teste instrumentado foi executado.
+- **Riscos residuais conhecidos:** troca de transporte com reconexão breve;
+  Bluetooth automático limitado a aparelhos pareados com nomes diferentes;
+  `AutoController` sem teste instrumental; o Automático local foi desenhado
+  para **dois celulares** (com 3+, preferir Wi‑Fi local/Internet manuais, pois
+  descoberta parcial pode não convergir para o host de menor `node`); Internet
+  zero-config dependente de `RADINHO_DEFAULT_RELAY_URL` no build; Wi‑Fi local
+  depende da rede permitir broadcast/tráfego entre clientes; sem E2EE; “Forçar
+  parada” encerra o canal; abuso por IP depende da borda Cloudflare;
+  `Dockerfile` não construído neste ambiente.

@@ -1,0 +1,739 @@
+package app.radinho.ptt.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.radinho.ptt.protocol.PeerInfo
+import app.radinho.ptt.service.AutoPolicy
+import app.radinho.ptt.ui.components.Dot
+import app.radinho.ptt.ui.components.IconActionButton
+import app.radinho.ptt.ui.components.PanelCard
+import app.radinho.ptt.ui.components.SectionLabel
+import app.radinho.ptt.ui.theme.Bg
+import app.radinho.ptt.ui.theme.Cream
+import app.radinho.ptt.ui.theme.CreamMuted
+import app.radinho.ptt.ui.theme.ErrorRed
+import app.radinho.ptt.ui.theme.Mint
+import app.radinho.ptt.ui.theme.MintSoft
+import app.radinho.ptt.ui.theme.Orange
+import app.radinho.ptt.ui.theme.OrangeSoft
+import app.radinho.ptt.ui.theme.OutlineDark
+import app.radinho.ptt.ui.theme.Surface1
+import app.radinho.ptt.ui.theme.Surface2
+
+@Composable
+fun ChannelScreen(
+    channel: ChannelUiState,
+    tapToTalk: Boolean,
+    onMinimize: () -> Unit,
+    onEndChannel: () -> Unit,
+    onPressStart: () -> Unit,
+    onPressEnd: () -> Unit,
+    onToggle: () -> Unit,
+    onCopy: (text: String, message: String) -> Unit,
+) {
+    val session = channel.session
+    val autoInternet = channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET
+    val infoText = when (channel.mode) {
+        Mode.AUTO -> when (channel.transport) {
+            Mode.WIFI -> "via Wi-Fi local"
+            Mode.BLUETOOTH -> "via Bluetooth"
+            Mode.INTERNET -> "via Internet"
+            else -> "procurando…"
+        }
+        Mode.INTERNET -> channel.room?.let { "Código $it" } ?: "Internet"
+        Mode.WIFI -> if (channel.isHost) channel.hostAddress ?: "Abrindo o canal…" else channel.partnerName ?: "Wi-Fi local"
+        Mode.BLUETOOTH -> if (channel.isHost) channel.hostName ?: "Bluetooth" else channel.partnerName ?: "Bluetooth"
+    }
+    val usesCode = channel.mode == Mode.INTERNET || autoInternet
+    val copyText: String? = when {
+        usesCode -> channel.room
+        channel.mode == Mode.WIFI && channel.isHost -> channel.hostAddress?.takeIf { it.contains(':') }
+        else -> null
+    }
+    val copyDescription = if (usesCode) "Copiar código do canal" else "Copiar endereço do canal"
+    val copyMessage = if (usesCode) "Código copiado" else "Endereço copiado"
+    // Durante a espera, Internet e host Wi-Fi mostram o botão de copiar dentro do cartão.
+    val copyInWaitingCard = session.phase == ChannelPhase.WAITING &&
+        (usesCode || (channel.isHost && channel.mode == Mode.WIFI))
+    val topBarCopyText = if (copyInWaitingCard) null else copyText
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp),
+    ) {
+        val fontScale = LocalDensity.current.fontScale
+        val compact = maxHeight < 640.dp || fontScale > 1.3f
+        val pttSize = if (compact) 160.dp else 200.dp
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconActionButton(
+                    icon = Icons.Rounded.ArrowBack,
+                    contentDescription = "Minimizar e continuar ouvindo",
+                    onClick = onMinimize,
+                    background = Surface1,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = channel.mode.title.uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Orange,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Text(
+                        text = infoText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Cream,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (topBarCopyText != null) {
+                    Spacer(Modifier.width(6.dp))
+                    IconActionButton(
+                        icon = Icons.Rounded.ContentCopy,
+                        contentDescription = copyDescription,
+                        onClick = { onCopy(topBarCopyText, copyMessage) },
+                        background = Surface1,
+                        tint = Orange,
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
+                TextButton(
+                    onClick = onEndChannel,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Encerrar",
+                        color = ErrorRed,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            // Enquanto o Automático procura alguém, não mostra chip de si mesmo nem "1/8".
+            if (channel.mode == Mode.AUTO && channel.transport == null) {
+                Spacer(Modifier.height(4.dp))
+            } else {
+                Spacer(Modifier.height(10.dp))
+                PeersFlow(channel)
+            }
+
+            // Dica curta ao entrar no canal (não intrusiva, some sozinha).
+            val hintKey = "${channel.mode}|${channel.room}|${channel.hostAddress}|${channel.partnerName}"
+            var showHint by remember(hintKey) { mutableStateOf(true) }
+            LaunchedEffect(hintKey) {
+                kotlinx.coroutines.delay(7000)
+                showHint = false
+            }
+            AnimatedVisibility(
+                visible = showHint,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(300)),
+            ) {
+                Text(
+                    text = "Pode fechar o app — você continua ouvindo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StatusBlock(channel = channel, tapToTalk = tapToTalk)
+                    Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
+                    AnimatedVisibility(
+                        visible = session.notice != null,
+                        enter = fadeIn(tween(110)) + expandVertically(tween(140)),
+                        exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Surface2,
+                            border = BorderStroke(1.dp, Orange),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                        ) {
+                            Text(
+                                text = session.notice.orEmpty(),
+                                color = Orange,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(if (session.notice != null) 6.dp else 2.dp))
+                    PttButton(
+                        channel = channel,
+                        tapToTalk = tapToTalk,
+                        onPressStart = onPressStart,
+                        onPressEnd = onPressEnd,
+                        onToggle = onToggle,
+                        pttSize = pttSize,
+                    )
+                }
+            }
+
+            ChannelBottomInfo(channel = channel, onCopy = onCopy)
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
+    val session = channel.session
+    val autoSearching = channel.mode == Mode.AUTO && channel.transport == null && channel.autoStatus == null
+    val autoTransportSub = when (channel.transport) {
+        Mode.WIFI -> "Wi-Fi local"
+        Mode.BLUETOOTH -> "Bluetooth"
+        Mode.INTERNET -> "Internet"
+        else -> AutoPolicy.SEARCHING_SUBTITLE
+    }
+    val status = when {
+        channel.autoStatus != null -> channel.autoStatus!!
+        autoSearching -> AutoPolicy.SEARCHING_TEXT
+        session.reconnecting -> "Tentando reconectar…"
+        session.phase == ChannelPhase.CONNECTING -> "Conectando…"
+        session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
+        session.transmitting -> "Transmitindo…"
+        session.receiving -> channel.remoteSpeakerName?.let { "$it está falando" } ?: "Alguém está falando"
+        tapToTalk -> "Toque para falar"
+        else -> "Segure para falar"
+    }
+    val sub = when {
+        channel.autoStatus != null -> autoTransportSub
+        autoSearching -> AutoPolicy.SEARCHING_SUBTITLE
+        session.reconnecting -> "Sem conexão. Tentando reconectar…"
+        session.phase == ChannelPhase.CONNECTING -> if (channel.mode == Mode.AUTO) autoTransportSub else "Abrindo o canal"
+        session.phase == ChannelPhase.WAITING -> when {
+            channel.mode == Mode.INTERNET || (channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET) ->
+                "Compartilhe o código"
+            channel.mode == Mode.AUTO -> autoTransportSub
+            else -> "A outra pessoa entra pelo mesmo modo"
+        }
+        session.transmitting -> if (tapToTalk) "Toque para parar" else "Solte para parar"
+        session.receiving -> "Recebendo áudio"
+        tapToTalk -> "Um toque para começar, outro para parar"
+        else -> "Mantenha pressionado enquanto fala"
+    }
+    val color = when {
+        session.transmitting -> Orange
+        session.receiving -> Mint
+        else -> Cream
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        AnimatedContent(
+            targetState = status,
+            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(100)) },
+            label = "status",
+            contentAlignment = Alignment.Center,
+        ) { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp, lineHeight = 29.sp),
+                color = color,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        AnimatedContent(
+            targetState = sub,
+            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(100)) },
+            label = "subStatus",
+            contentAlignment = Alignment.Center,
+        ) { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = CreamMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PeersFlow(channel: ChannelUiState) {
+    val session = channel.session
+    val peers = channel.peers.ifEmpty { listOf(PeerInfo(session.myId, session.myName)) }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        peers.forEach { peer ->
+            val isSelf = peer.id == session.myId
+            val speaking = session.receiving && session.remoteSpeakerId == peer.id
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = when {
+                    speaking -> MintSoft
+                    isSelf -> Surface2
+                    else -> Surface1
+                },
+                border = BorderStroke(
+                    1.dp,
+                    when {
+                        speaking -> Mint
+                        else -> OutlineDark
+                    },
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Dot(
+                        color = when {
+                            speaking -> Mint
+                            isSelf -> Orange
+                            else -> CreamMuted
+                        },
+                        size = 7.dp,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = if (isSelf) "${peer.name} · você" else peer.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (speaking) Mint else Cream,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Surface(shape = RoundedCornerShape(50), color = Color.Transparent) {
+            Text(
+                text = "${peers.size}/8",
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PttButton(
+    channel: ChannelUiState,
+    tapToTalk: Boolean,
+    onPressStart: () -> Unit,
+    onPressEnd: () -> Unit,
+    onToggle: () -> Unit,
+    pttSize: Dp,
+) {
+    val session = channel.session
+    val transmitting = session.transmitting
+    val receiving = session.receiving
+    val phase = session.phase
+    val interactive = transmitting || (phase == ChannelPhase.ACTIVE && !receiving)
+    val ringArea = pttSize + 64.dp
+
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed || (transmitting && !tapToTalk)) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "pttScale",
+    )
+    val haptic = LocalHapticFeedback.current
+    val currentTap by rememberUpdatedState(tapToTalk)
+    val currentInteractive by rememberUpdatedState(interactive)
+    val currentStart by rememberUpdatedState(onPressStart)
+    val currentEnd by rememberUpdatedState(onPressEnd)
+    val currentToggle by rememberUpdatedState(onToggle)
+
+    val activeColor = if (receiving) Mint else Orange
+
+    val icon = when {
+        transmitting -> Icons.Rounded.Mic
+        receiving -> Icons.Rounded.GraphicEq
+        !interactive -> Icons.Rounded.Lock
+        else -> Icons.Rounded.Mic
+    }
+    val innerLabel = when {
+        transmitting -> "Falando"
+        receiving -> "Recebendo"
+        session.reconnecting -> "Reconectando"
+        phase == ChannelPhase.CONNECTING -> "Conectando"
+        phase == ChannelPhase.WAITING -> "Aguardando"
+        else -> "Falar"
+    }
+    val contentColor = when {
+        transmitting -> Bg
+        receiving -> Mint
+        interactive -> Orange
+        else -> CreamMuted
+    }
+    val containerColor = when {
+        transmitting -> Orange
+        receiving -> MintSoft
+        interactive -> OrangeSoft
+        else -> Surface1
+    }
+    val borderColor = when {
+        transmitting -> Orange
+        receiving -> Mint
+        interactive -> Orange.copy(alpha = 0.7f)
+        else -> OutlineDark
+    }
+    val description = buildString {
+        append(
+            if (tapToTalk) {
+                "Botão de falar. Toque para falar; com leitor de tela, toque duas vezes para iniciar e parar."
+            } else {
+                "Botão de falar. Segure para falar; com leitor de tela, toque duas vezes para iniciar e parar."
+            }
+        )
+        when {
+            transmitting -> append(" Transmitindo agora.")
+            receiving -> append(" Alguém está falando, aguarde.")
+            session.reconnecting -> append(" Tentando reconectar.")
+            phase != ChannelPhase.ACTIVE -> append(" Aguardando participantes.")
+        }
+    }
+    val stateText = when {
+        transmitting -> "Transmitindo"
+        receiving -> "Recebendo áudio; aguarde"
+        session.reconnecting -> "Tentando reconectar"
+        phase == ChannelPhase.CONNECTING -> "Conectando"
+        phase == ChannelPhase.WAITING -> "Aguardando participantes"
+        else -> "Pronto para falar"
+    }
+    val clickLabel = if (transmitting) "Parar de falar" else "Falar"
+
+    Box(Modifier.size(ringArea), contentAlignment = Alignment.Center) {
+        // Os anéis só são compostos/animações quando há fala ativa (não roda 60 fps ocioso).
+        if (transmitting || receiving) {
+            PttRings(
+                activeColor = activeColor,
+                pttSize = pttSize,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(pttSize)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+                .background(containerColor)
+                .border(2.dp, borderColor, CircleShape)
+                .then(
+                    if (interactive) {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    if (!currentInteractive) return@detectTapGestures
+                                    pressed = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (currentTap) {
+                                        // Toque para falar: alterna já no pressionar.
+                                        currentToggle()
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            pressed = false
+                                        }
+                                    } else {
+                                        currentStart()
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            pressed = false
+                                            currentEnd()
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = description
+                    stateDescription = stateText
+                    onClick(label = clickLabel) {
+                        currentToggle()
+                        true
+                    }
+                    if (!interactive) disabled()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(44.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = innerLabel,
+                    color = contentColor,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PttRings(
+    activeColor: Color,
+    pttSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "pttRings")
+    val ring1 by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+        label = "ring1",
+    )
+    val ring2 by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1300, delayMillis = 650, easing = LinearEasing), RepeatMode.Restart),
+        label = "ring2",
+    )
+    Canvas(modifier) {
+        val maxR = size.minDimension / 2f - 2.dp.toPx()
+        val minR = (pttSize / 2).toPx()
+        listOf(ring1, ring2).forEach { progress ->
+            drawCircle(
+                color = activeColor.copy(alpha = (1f - progress) * 0.42f),
+                radius = minR + (maxR - minR) * progress,
+                style = Stroke(width = 2.5.dp.toPx()),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChannelBottomInfo(channel: ChannelUiState, onCopy: (String, String) -> Unit) {
+    val session = channel.session
+    val usesCode = channel.mode == Mode.INTERNET ||
+        (channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET)
+    when {
+        session.phase == ChannelPhase.WAITING && usesCode && !channel.room.isNullOrBlank() -> {
+            PanelCard {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            SectionLabel("Código do canal")
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = channel.room.orEmpty(),
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 6.sp,
+                                color = Cream,
+                            )
+                        }
+                        IconActionButton(
+                            icon = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copiar código do canal",
+                            onClick = { onCopy(channel.room.orEmpty(), "Código copiado") },
+                            background = Surface2,
+                            tint = Orange,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Aguardando alguém…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Mint,
+                    )
+                }
+            }
+        }
+        session.phase == ChannelPhase.WAITING && channel.isHost && channel.mode == Mode.WIFI -> {
+            PanelCard {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            SectionLabel("Endereço do canal")
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = channel.hostAddress ?: "Abrindo…",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Cream,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val address = channel.hostAddress?.takeIf { it.contains(':') }
+                        if (address != null) {
+                            IconActionButton(
+                                icon = Icons.Rounded.ContentCopy,
+                                contentDescription = "Copiar endereço do canal",
+                                onClick = { onCopy(address, "Endereço copiado") },
+                                background = Surface2,
+                                tint = Orange,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Aguardando alguém…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Mint,
+                    )
+                    Text(
+                        text = "Mesma rede ou hotspot",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CreamMuted,
+                    )
+                }
+            }
+        }
+        session.phase == ChannelPhase.WAITING && channel.isHost && channel.mode == Mode.BLUETOOTH -> {
+            PanelCard {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dot(color = Orange, size = 8.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Aparelho: ${channel.hostName ?: "Radinho"}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Cream,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Aguardando celular pareado…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Mint,
+                    )
+                }
+            }
+        }
+        channel.mode == Mode.AUTO && channel.transport == null -> Unit
+        session.phase == ChannelPhase.WAITING -> {
+            Text(
+                text = "Aguardando…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = CreamMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        else -> Unit
+    }
+}
