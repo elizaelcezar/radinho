@@ -1,6 +1,8 @@
 package app.radinho.ptt.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.ComponentName
@@ -12,6 +14,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.IBinder
 import androidx.lifecycle.AndroidViewModel
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewModelScope
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.data.Contact
@@ -82,6 +85,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private var discoveryJob: Job? = null
     private var serverTestJob: Job? = null
     private var lastNoticeId = 0L
+    private var activeChannelsRestored = false
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -273,6 +277,12 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             if (old.any { it !in now }) left = true
         }
         if (joined) SoundFeedback.play(UiSound.PEER_JOIN) else if (left) SoundFeedback.play(UiSound.PEER_LEAVE)
+        // Persiste canais ativos (Internet/Automático) para restaurar ao reabrir/atualizar.
+        val activeNow = incoming
+            .filter { (it.mode == Mode.INTERNET || it.mode == Mode.AUTO) && Validation.isValidRoom(it.room) }
+            .map { SavedRoom(it.room!!, if (it.mode == Mode.AUTO) Mode.AUTO else Mode.INTERNET) }
+            .distinctBy { it.code }
+        if (activeNow != prefs.activeChannels) prefs.activeChannels = activeNow
         // Registra contatos vistos em qualquer canal (somente no aparelho).
         var contacts = _ui.value.contacts
         var contactsChanged = false
@@ -324,6 +334,13 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
      * O código nunca repete nenhuma sala salva/atual/canal ativo — sem duplicatas
      * entre Automático (local/Bluetooth) e Internet.
      */
+    private fun ensureOwnerKey(room: String): String {
+        prefs.ownerKey(room)?.let { return it }
+        val key = java.util.UUID.randomUUID().toString().replace("-", "").take(24)
+        prefs.setOwnerKey(room, key)
+        return key
+    }
+
     fun createRoom(mode: Mode) {
         val current = _ui.value
         val excluded = buildSet {
@@ -334,6 +351,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         val code = Validation.generateUniqueRoom(excluded)
         val updated = RoomBook.add(current.savedRooms, SavedRoom(code, mode))
         prefs.savedRooms = updated
+        ensureOwnerKey(code)
         _ui.update { it.copy(savedRooms = updated, roomInput = code, mode = mode) }
         SoundFeedback.play(UiSound.ROOM_CREATED)
     }
@@ -361,6 +379,46 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         val updated = RoomBook.add(_ui.value.savedRooms, SavedRoom(room, mode))
         prefs.savedRooms = updated
         _ui.update { it.copy(savedRooms = updated) }
+    }
+
+    /** Reabre os canais Internet/Automático que estavam ativos ao fechar/atualizar o app. */
+    fun restoreActiveChannelsIfNeeded() {
+        if (activeChannelsRestored) return
+        if (_ui.value.channels.isNotEmpty()) {
+            activeChannelsRestored = true
+            return
+        }
+        val app = getApplication<Application>()
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        val rooms = prefs.activeChannels
+        activeChannelsRestored = true
+        if (rooms.isEmpty()) return
+        val name = effectiveName()
+        if (name.isBlank()) return
+        val serverCandidate = RelayConfig.effectiveServer(prefs)
+        val serverUrl = ServerUrl.check(serverCandidate, BuildConfig.DEBUG).url
+        var startedAny = false
+        rooms.forEach { saved ->
+            val room = saved.code
+            val ownerKey = ensureOwnerKey(room)
+            rememberRoom(room, saved.mode)
+            val started = try {
+                if (saved.mode == Mode.AUTO) {
+                    RadioService.startAuto(app, room, serverUrl, name, ownerKey)
+                } else {
+                    RadioService.startInternet(app, room, serverUrl.orEmpty(), name, ownerKey)
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (started) startedAny = true
+        }
+        if (startedAny) {
+            _ui.update { it.copy(minimized = true) }
+            if (binder == null) bindForChannel()
+        }
     }
 
     fun openContacts() {
@@ -585,7 +643,8 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             null
         }
         val name = effectiveName()
-        launchChannel { RadioService.startAuto(it, room, url, name) }
+        val ownerKey = room?.let { ensureOwnerKey(it) }
+        launchChannel { RadioService.startAuto(it, room, url, name, ownerKey) }
     }
 
     /**
@@ -621,7 +680,8 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         }
         rememberRoom(room, Mode.INTERNET)
         val name = effectiveName()
-        launchChannel { RadioService.startInternet(it, room, normalized, name) }
+        val ownerKey = ensureOwnerKey(room)
+        launchChannel { RadioService.startInternet(it, room, normalized, name, ownerKey) }
     }
 
     fun startWifiHost() {

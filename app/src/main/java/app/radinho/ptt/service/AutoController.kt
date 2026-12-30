@@ -57,6 +57,7 @@ class AutoController(
     private val node: String,
     private val code: String?,
     private val serverUrl: String?,
+    private val ownerKey: String? = null,
     private val onChannelUpdate: (ChannelUiState) -> Unit,
 ) {
     private var myName: String = myName
@@ -331,7 +332,7 @@ class AutoController(
         val session = ChannelSession(
             scope = hs,
             transportFactory = { pair.clientTransport },
-            config = SessionConfig(Mode.WIFI, myName, code, Validation.newClientId(), isHost = true, autoReconnect = false),
+            config = SessionConfig(Mode.WIFI, myName, code, ownerKey, Validation.newClientId(), isHost = true, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 if (hostSession === sessionRef) {
@@ -406,7 +407,7 @@ class AutoController(
         val session = ChannelSession(
             scope = cs,
             transportFactory = { TcpClientTransport(target.host, target.port) },
-            config = SessionConfig(Mode.WIFI, myName, code, Validation.newClientId(), isHost = false, autoReconnect = false),
+            config = SessionConfig(Mode.WIFI, myName, code, ownerKey, Validation.newClientId(), isHost = false, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 if (wifiClientSession === sessionRef) {
@@ -521,7 +522,7 @@ class AutoController(
         val session = ChannelSession(
             scope = cs,
             transportFactory = { BluetoothClientTransport(device, adapter, BT_CONNECT_TIMEOUT_MS) },
-            config = SessionConfig(Mode.BLUETOOTH, myName, code, Validation.newClientId(), isHost = false, autoReconnect = false),
+            config = SessionConfig(Mode.BLUETOOTH, myName, code, ownerKey, Validation.newClientId(), isHost = false, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 // onState tardio de tentativa já abortada não pode promover a sessão.
@@ -626,7 +627,7 @@ class AutoController(
         val session = ChannelSession(
             scope = cs,
             transportFactory = { WebSocketTransport(url) },
-            config = SessionConfig(Mode.INTERNET, myName, room, Validation.newClientId(), isHost = false, autoReconnect = false),
+            config = SessionConfig(Mode.INTERNET, myName, room, ownerKey, Validation.newClientId(), isHost = false, autoReconnect = false),
             context = appContext,
             onState = { st ->
                 if (internetSession === sessionRef) {

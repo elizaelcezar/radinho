@@ -40,7 +40,10 @@ descartado e o destino é limpo — **nunca** há fallback para broadcast.
 ### Cliente → hub/servidor
 
 - `{"t":"hello","v":1,"id":1234,"name":"Ana"}` — primeira mensagem, obrigatória
-  (na Internet, inclui também `"room":"123456"`).
+  (na Internet, inclui também `"room":"123456"`). Pode incluir
+  `"ownerKey":"<8..64 alfanum/_->"`, segredo local do criador para manter a
+  propriedade do canal ao sair/voltar; a propriedade não é transferida para os
+  demais enquanto o criador estiver ausente (fica reservada à chave).
 - `{"t":"name","v":1,"name":"Ana"}` — atualiza o próprio nome na sala atual
   (1..24 caracteres após sanitização); o hub/servidor reenvia `presence` e o
   cliente passa a usar o novo nome também em reconexões.

@@ -85,6 +85,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
+        vm.restoreActiveChannelsIfNeeded()
         vm.events.collect { message ->
             snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
         }
@@ -276,6 +277,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
             when (event) {
                 Lifecycle.Event.ON_STOP -> vm.onAppBackgrounded()
                 Lifecycle.Event.ON_RESUME -> {
+                    vm.restoreActiveChannelsIfNeeded()
                     vm.refreshUpdateOnForeground()
                     if (currentJoinSheet == Mode.BLUETOOTH) vm.refreshPairedDevices()
                     // Voltou dos ajustes com as permissões concedidas: retoma a ação pendente.

@@ -59,6 +59,7 @@ class LocalHub(
     private var floorOwner: Int? = null
     private var lastFloorAt: Long = 0L
     private var ownerId: Int? = null
+    private var ownerKey: String? = null
     private val blockedIds = HashSet<Int>()
     private val blockedNames = HashSet<String>()
     private var deletingRoom = false
@@ -101,7 +102,12 @@ class LocalHub(
                     val id = Validation.allocateId(hello.id, peers.keys, random)
                     val p = Peer(id, hello.name, link, tag)
                     peers[id] = p
-                    if (ownerId == null) ownerId = id
+                    if (ownerKey == null) {
+                        ownerKey = hello.ownerKey
+                        ownerId = if (hello.ownerKey == null) id else id
+                    } else if (hello.ownerKey != null && hello.ownerKey == ownerKey) {
+                        ownerId = id
+                    }
                     p
                 }
             }
@@ -294,7 +300,7 @@ class LocalHub(
             return
         }
         deletingRoom = true
-        val targets = mutex.withLock { ownerId = null; peers.values.toList() }
+        val targets = mutex.withLock { ownerId = null; ownerKey = null; peers.values.toList() }
         val payload = Messages.error("room_deleted", "O canal foi encerrado pelo proprietário").toByteArray(Charsets.UTF_8)
         for (t in targets) {
             writeBestEffort(t.link, payload)
@@ -391,7 +397,9 @@ class LocalHub(
             if (existed) {
                 peers.remove(peer.id)
                 if (floorOwner == peer.id) floorOwner = null
-                if (ownerId == peer.id) ownerId = peers.keys.firstOrNull()
+                if (ownerId == peer.id) {
+                    ownerId = if (ownerKey != null) null else peers.keys.firstOrNull()
+                }
                 // Quem falava em privado para este participante volta a exigir novo destino.
                 for (other in peers.values) {
                     if (other.dmTarget == peer.id) other.dmTarget = null

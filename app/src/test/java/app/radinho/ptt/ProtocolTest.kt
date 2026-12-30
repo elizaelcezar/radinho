@@ -89,6 +89,29 @@ class ProtocolTest {
     }
 
     @Test
+    fun presenceCarriesOfflineFlag() {
+        val peers = listOf(PeerInfo(1, "Ana"), PeerInfo(2, "Bia", online = false))
+        val text = Messages.presence(peers)
+        assertTrue(text.contains("\"online\":false"))
+        val parsed = Messages.parseServerMessage(text) as ServerMessage.Presence
+        assertEquals(peers, parsed.peers)
+        val legacy = Messages.parseServerMessage("{\"t\":\"presence\",\"v\":1,\"peers\":[{\"id\":5,\"name\":\"Ana\"}]}") as ServerMessage.Presence
+        assertTrue(legacy.peers.single().online)
+    }
+
+    @Test
+    fun helloOwnerKeyRoundTrip() {
+        val text = Messages.hello(10, "Ana", "123456", "abcDEF123456")
+        assertTrue(text.contains("\"ownerKey\":\"abcDEF123456\""))
+        val parsed = Messages.parseClientMessage(text) as ClientMessage.Hello
+        assertEquals("abcDEF123456", parsed.ownerKey)
+        val noKey = Messages.parseClientMessage("{\"t\":\"hello\",\"v\":1,\"id\":1,\"name\":\"A\",\"room\":\"123456\"}") as ClientMessage.Hello
+        assertNull(noKey.ownerKey)
+        val bad = Messages.parseClientMessage("{\"t\":\"hello\",\"v\":1,\"id\":1,\"name\":\"A\",\"room\":\"123456\",\"ownerKey\":\"x\"}") as ClientMessage.Hello
+        assertNull(bad.ownerKey)
+    }
+
+    @Test
     fun ownerCommandsAndPresenceOwnerRoundTrip() {
         assertEquals("{\"t\":\"kick\",\"v\":1,\"target\":7}", Messages.kick(7))
         assertEquals("{\"t\":\"block\",\"v\":1,\"target\":7}", Messages.block(7))

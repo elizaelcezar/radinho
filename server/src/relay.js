@@ -129,8 +129,10 @@ export function createRelayServer(options = {}) {
     throw new TypeError('audioBackpressureBytes deve ser um número >= 0');
   }
 
-  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null, ownerId: number|null, blockedIds: Set<number>, blockedNames: Set<string>, deleted: boolean}>} */
+  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null, ownerId: number|null, ownerKey: string|null, blockedIds: Set<number>, blockedNames: Set<string>, deleted: boolean}>} */
   const rooms = new Map();
+  /** Chave do proprietário por código de sala; preserva o dono mesmo se ele sair e voltar. */
+  const ownerTombstones = new Map();
   /** @type {Set<object>} todas as conexões WebSocket abertas (inclusive pré-hello) */
   const connections = new Set();
 
@@ -681,9 +683,20 @@ export function createRelayServer(options = {}) {
     deleteRoom(room);
   }
 
+  function rememberOwner(room) {
+    if (!room.ownerKey) return;
+    ownerTombstones.set(room.code, room.ownerKey);
+    while (ownerTombstones.size > maxRooms * 2) {
+      const first = ownerTombstones.keys().next().value;
+      if (first === undefined) break;
+      ownerTombstones.delete(first);
+    }
+  }
+
   function deleteRoom(room) {
     if (room.deleted) return;
     room.deleted = true;
+    ownerTombstones.delete(room.code);
     rooms.delete(room.code);
     for (const c of [...room.clients.values()]) {
       fail(c, 'room_deleted', 'O canal foi encerrado pelo proprietário');
@@ -742,6 +755,9 @@ export function createRelayServer(options = {}) {
       return;
     }
     const name = sanitizeName(msg.name);
+    const ownerKey = typeof msg.ownerKey === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(msg.ownerKey)
+      ? msg.ownerKey
+      : null;
 
     let room = rooms.get(roomCode);
     if (room && (room.blockedIds.has(id) || room.blockedNames.has(name))) {
@@ -763,11 +779,13 @@ export function createRelayServer(options = {}) {
         assignedId = assignedId >= 65535 ? 1 : assignedId + 1;
       }
     } else {
+      const remembered = ownerTombstones.get(roomCode) ?? null;
       room = {
         code: roomCode,
         clients: new Map(),
         floor: null,
         ownerId: null,
+        ownerKey: remembered ?? ownerKey,
         blockedIds: new Set(),
         blockedNames: new Set(),
         deleted: false,
@@ -779,7 +797,16 @@ export function createRelayServer(options = {}) {
     conn.id = assignedId;
     conn.name = name;
     conn.room = room;
-    if (room.ownerId === null) room.ownerId = assignedId;
+    if (room.ownerKey === null) {
+      // Sala legada sem chave: primeiro a entrar vira dono como antes.
+      if (room.ownerId === null) {
+        room.ownerKey = ownerKey;
+        room.ownerId = assignedId;
+      }
+    } else if (ownerKey !== null && ownerKey === room.ownerKey) {
+      // Criador voltou: recupera a propriedade mesmo que outro id/participante exista.
+      room.ownerId = assignedId;
+    }
     if (conn.helloTimer) {
       clearTimeout(conn.helloTimer);
       conn.helloTimer = null;
@@ -913,11 +940,18 @@ export function createRelayServer(options = {}) {
     room.clients.delete(conn.ws);
     if (room.deleted) return;
     if (room.clients.size === 0) {
+      rememberOwner(room);
       rooms.delete(room.code);
       return;
     }
     if (room.ownerId === conn.id) {
-      room.ownerId = room.clients.values().next().value?.id ?? null;
+      if (room.ownerKey) {
+        // Dono saiu: propriedade fica reservada para ele voltar (não transfere).
+        rememberOwner(room);
+        room.ownerId = null;
+      } else {
+        room.ownerId = room.clients.values().next().value?.id ?? null;
+      }
     }
     if (room.floor && room.floor.senderId === conn.id) {
       room.floor = null;

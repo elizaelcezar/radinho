@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.10/Radinho-1.4.10.apk> |
-| SHA-256 do APK | `de4df9b9844041d71e0436fa4480aa38db2387755a5f2ea06183221bcd85b5d1` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.11/Radinho-1.4.11.apk> |
+| SHA-256 do APK | `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -197,6 +197,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Corrige a barra de ações do canal (estava sendo desenhada no topo por chave
   extra no Column), compacta ícones e evita quebra em Configurações na Home;
   fallback de atualização via redirect `/releases/latest` quando a API falha.
+
+## 4.12 Publicação 1.4.11 (proprietário persistente, offline e restauração de canais)
+
+- APK `1.4.11` (`versionCode 16`) assinado v2 (`CN=Radinho`), 11.889.563 bytes,
+  SHA-256 `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e`, release `v1.4.11` com asset `Radinho-1.4.11.apk`.
+- Relay 1.2.0 redeployado com `ownerKey`/tombstone (criador permanece dono ao
+  sair/voltar; exclusão limpa reserva); app mantém participantes inativos como
+  Offline e restaura canais ativos (Internet/Automático) ao reabrir/atualizar.
 
 ## 5. Segurança e operação
 

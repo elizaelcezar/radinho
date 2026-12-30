@@ -613,6 +613,7 @@ private fun ActiveRoomCard(
 ) {
     val session = channel.session
     val others = channel.peers.filter { it.id != session.myId }
+    val onlineOthers = others.filter { it.online }
     val speaker = channel.remoteSpeakerName
     val info = when {
         session.reconnecting -> "Tentando reconectar…"
@@ -625,7 +626,9 @@ private fun ActiveRoomCard(
     }
     val names = when {
         others.isEmpty() -> "Sem outros participantes"
-        else -> "Com: " + others.joinToString(", ") { it.name }
+        else -> "Com: " + others.joinToString(", ") { peer ->
+            if (peer.online) peer.name else "${peer.name} (offline)"
+        }
     }
     val transport = when (channel.mode) {
         Mode.INTERNET -> "Internet"

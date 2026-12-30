@@ -3,6 +3,7 @@ package app.radinho.ptt.data
 import android.content.Context
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.protocol.ServerUrl
+import app.radinho.ptt.protocol.Validation
 
 /** Preferências locais (SharedPreferences): nome, servidor de internet e modo de toque do PTT. */
 class Prefs(context: Context) {
@@ -41,6 +42,24 @@ class Prefs(context: Context) {
             prefs.edit().putString(KEY_ROOMS, RoomBook.encode(value)).apply()
         }
 
+    /** Canais ativos (código + modo) para restaurar após fechar o app ou atualizar o APK. */
+    var activeChannels: List<SavedRoom>
+        get() = RoomBook.parse(prefs.getString(KEY_ACTIVE_CHANNELS, null))
+        set(value) {
+            prefs.edit().putString(KEY_ACTIVE_CHANNELS, RoomBook.encode(value)).apply()
+        }
+
+    /** Chave secreta local que mantém o criador como proprietário do canal ao sair/voltar. */
+    fun ownerKey(room: String): String? =
+        if (!Validation.isValidRoom(room)) null
+        else prefs.getString("$KEY_OWNER_PREFIX$room", null)?.takeIf { it.length in 8..64 }
+
+    fun setOwnerKey(room: String, key: String?) {
+        if (!Validation.isValidRoom(room)) return
+        if (key.isNullOrBlank()) prefs.edit().remove("$KEY_OWNER_PREFIX$room").apply()
+        else prefs.edit().putString("$KEY_OWNER_PREFIX$room", key).apply()
+    }
+
     /** Contatos vistos em canais (nome + último canal/modo), guardados só no aparelho. */
     var contacts: List<Contact>
         get() = ContactBook.parse(prefs.getString(KEY_CONTACTS, null))
@@ -66,6 +85,8 @@ class Prefs(context: Context) {
         private const val KEY_NODE = "auto_node"
         private const val KEY_ROOMS = "saved_rooms"
         private const val KEY_CONTACTS = "contacts"
+        private const val KEY_OWNER_PREFIX = "owner_key_"
+        private const val KEY_ACTIVE_CHANNELS = "active_channels"
         const val MAX_UI_NAME = 20
         const val MAX_SAVED_ROOMS = RoomBook.MAX
     }

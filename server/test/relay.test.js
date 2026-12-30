@@ -1845,3 +1845,44 @@ test('excluir sala: só owner; todos recebem room_deleted, fecham e a sala some 
   assert.equal((await b.waitClose()).code, 1008);
   await waitForHealth(ctx, { rooms: 0, clients: 0 });
 });
+
+
+test('proprietário com ownerKey permanece dono após sair e voltar; não transfere', async (t) => {
+  const ctx = await startRelay(t);
+  const ownerKey = 'criador1234567890abcdef';
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  await a.sendJson({ t: 'hello', v: 1, room: '747474', id: 1, name: 'Ana', ownerKey });
+  await a.waitJson((m) => m.t === 'welcome');
+  await helloOk(b, '747474', 2, 'Bia');
+  const pa = await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 2);
+  assert.equal(pa.owner, 1);
+
+  // Dono sai: Bia continua, mas não herda a propriedade.
+  await a.close();
+  const pb = await waitPresence(b, [{ id: 2, name: 'Bia' }], 2);
+  assert.equal(pb.owner, null);
+  await b.sendJson({ t: 'delete', v: 1 });
+  const denied = await b.waitJson((m) => m.t === 'error' && m.code === 'not_owner');
+  assert.ok(denied);
+  await b.sendJson({ t: 'kick', v: 1, target: 2 });
+  const denied2 = await b.waitJson((m) => m.t === 'error' && m.code === 'not_owner' && m !== denied);
+  assert.ok(denied2);
+
+  // Dono volta com a mesma chave: recupera a propriedade.
+  const a2 = await ctx.connect();
+  await a2.sendJson({ t: 'hello', v: 1, room: '747474', id: 3, name: 'Ana', ownerKey });
+  const wa = await a2.waitJson((m) => m.t === 'welcome');
+  assert.equal(wa.id, 3);
+  const pb2 = await waitPresence(b, [{ id: 2, name: 'Bia' }, { id: 3, name: 'Ana' }], 3);
+  assert.equal(pb2.owner, 3);
+  const pa2 = await waitPresence(a2, [{ id: 2, name: 'Bia' }, { id: 3, name: 'Ana' }], 1);
+  assert.equal(pa2.owner, 3);
+
+  // E consegue excluir o canal.
+  await a2.sendJson({ t: 'delete', v: 1 });
+  const errA = await a2.waitJson((m) => m.t === 'error' && m.code === 'room_deleted');
+  assert.ok(errA);
+  const errB = await b.waitJson((m) => m.t === 'error' && m.code === 'room_deleted');
+  assert.ok(errB);
+});

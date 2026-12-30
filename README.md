@@ -162,6 +162,21 @@ reconexão breve e explícita (“Trocando para…”).
   salvo e pode ser alterado em Configurações; ao editar com salas ativas, o
   novo nome é enviado na hora (`{"t":"name"}`) para todas as salas e atualiza
   os participantes sem precisar sair/entrar.
+- **Canais restaurados ao reabrir/atualizar o app**: os canais ativos de
+  Internet/Automático ficam salvos localmente (`activeChannels`); ao reabrir o
+  app ou após atualizar o APK, eles são reconectados automaticamente (com a
+  mesma `ownerKey`, mantendo a propriedade) e aparecem na Home; encerrar o
+  canal remove da lista.
+- **Participantes offline**: quando alguém fecha o app ou fica sem
+  internet, ele **não some do canal** na tela de quem ficou: o cartão fica
+  marcado como **Offline** (não clicável para privado) e volta ao normal se
+  reconectar (mesmo nome/id). A sala/Home mostram quem está offline entre os
+  participantes. Sair/remover/bloquear pelo proprietário remove o cartão.
+- **Proprietário persistente do canal**: o criador guarda uma chave local
+  (`ownerKey`) enviada no `hello`; se sair/fechar o app, a propriedade fica
+  reservada e não passa para outro participante. Ao voltar com a mesma chave,
+  recupera o cargo de **PROPRIETÁRIO** e o botão **Excluir canal**. A exclusão
+  definitiva limpa a reserva.
 - **Proprietário da sala**: o primeiro a entrar vira proprietário (o cargo
   transfere para o próximo ao sair). Na tela do canal ele vê **PROPRIETÁRIO** e
   pode **remover** um participante (kick), **bloquear** (não volta àquela sala
@@ -199,16 +214,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.10.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.10/Radinho-1.4.10.apk)
-  (também disponível em `/workspace/Radinho-1.4.10.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.11.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.11/Radinho-1.4.11.apk)
+  (também disponível em `/workspace/Radinho-1.4.11.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `de4df9b9844041d71e0436fa4480aa38db2387755a5f2ea06183221bcd85b5d1`.
+- SHA-256 do APK final: `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.10` (versionCode 15) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.11` (versionCode 16) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -216,7 +231,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.10.apk`.
+`adb install Radinho-1.4.11.apk`.
 
 ## Como usar
 

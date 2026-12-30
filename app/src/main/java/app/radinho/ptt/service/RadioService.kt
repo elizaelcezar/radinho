@@ -356,6 +356,7 @@ class RadioService : Service() {
 
     private fun startChannel(kind: String, intent: Intent) {
         val name = Validation.sanitizeName(intent.getStringExtra(EXTRA_NAME), Validation.MAX_NAME_LENGTH, "Meu celular")
+        val ownerKey = intent.getStringExtra(EXTRA_OWNER_KEY)?.takeIf { it.length in 8..64 }
         val scope = newScope()
         when (kind) {
             KIND_AUTO -> {
@@ -378,6 +379,7 @@ class RadioService : Service() {
                     node = node,
                     code = code,
                     serverUrl = url,
+                    ownerKey = ownerKey,
                     onChannelUpdate = { ch -> onSlotAutoChannel(slot, ch) },
                 )
                 slot.autoController = controller
@@ -396,7 +398,7 @@ class RadioService : Service() {
                 val key = "internet:$room"
                 if (focusExisting(key)) return
                 val info = ChannelUiState(mode = Mode.INTERNET, isHost = false, room = room, key = key)
-                val config = SessionConfig(Mode.INTERNET, name, room, Validation.newClientId(), isHost = false)
+                val config = SessionConfig(Mode.INTERNET, name, room, ownerKey, Validation.newClientId(), isHost = false)
                 val slot = createSlot(key, scope, info)
                 attachSession(slot, info, config) { WebSocketTransport(url) }
             }
@@ -421,7 +423,7 @@ class RadioService : Service() {
                     },
                 )
                 slot.wifiHost = manager
-                val config = SessionConfig(Mode.WIFI, name, null, Validation.newClientId(), isHost = true)
+                val config = SessionConfig(Mode.WIFI, name, null, null, Validation.newClientId(), isHost = true)
                 attachSession(slot, initial, config) { pair.clientTransport }
                 scope.launch {
                     try {
@@ -452,7 +454,7 @@ class RadioService : Service() {
                 if (focusExisting(key)) return
                 val label = display?.takeIf { it.isNotBlank() }?.let { "$it · $host:$port" } ?: "$host:$port"
                 val info = ChannelUiState(mode = Mode.WIFI, isHost = false, partnerName = label, key = key)
-                val config = SessionConfig(Mode.WIFI, name, null, Validation.newClientId(), isHost = false)
+                val config = SessionConfig(Mode.WIFI, name, null, null, Validation.newClientId(), isHost = false)
                 val slot = createSlot(key, scope, info)
                 attachSession(slot, info, config) { TcpClientTransport(host, port) }
             }
@@ -483,7 +485,7 @@ class RadioService : Service() {
                 val initial = ChannelUiState(mode = Mode.BLUETOOTH, isHost = true, hostName = deviceName, key = key)
                 val slot = createSlot(key, scope, initial)
                 slot.btHost = manager
-                val config = SessionConfig(Mode.BLUETOOTH, name, null, Validation.newClientId(), isHost = true)
+                val config = SessionConfig(Mode.BLUETOOTH, name, null, null, Validation.newClientId(), isHost = true)
                 attachSession(slot, initial, config) { pair.clientTransport }
                 scope.launch {
                     try {
@@ -521,7 +523,7 @@ class RadioService : Service() {
                 val key = "bt-client:$address"
                 if (focusExisting(key)) return
                 val info = ChannelUiState(mode = Mode.BLUETOOTH, isHost = false, partnerName = deviceName, hostName = deviceName, key = key)
-                val config = SessionConfig(Mode.BLUETOOTH, name, null, Validation.newClientId(), isHost = false)
+                val config = SessionConfig(Mode.BLUETOOTH, name, null, null, Validation.newClientId(), isHost = false)
                 val slot = createSlot(key, scope, info)
                 attachSession(slot, info, config) { BluetoothClientTransport(device, adapter) }
             }
@@ -972,6 +974,7 @@ class RadioService : Service() {
         private const val EXTRA_DISPLAY_NAME = "display_name"
         private const val EXTRA_ADDRESS = "address"
         private const val EXTRA_DEVICE_NAME = "device_name"
+        private const val EXTRA_OWNER_KEY = "owner_key"
         private const val EXTRA_CHANNEL_KEY = "channel_key"
 
         private const val KIND_AUTO = "auto"
@@ -990,16 +993,18 @@ class RadioService : Service() {
             return runCatching { ContextCompat.startForegroundService(context, intent) }.isSuccess
         }
 
-        fun startAuto(context: Context, room: String?, serverUrl: String?, name: String): Boolean =
+        fun startAuto(context: Context, room: String?, serverUrl: String?, name: String, ownerKey: String? = null): Boolean =
             launchStart(context, KIND_AUTO, name) {
                 if (room != null) putExtra(EXTRA_ROOM, room)
                 if (serverUrl != null) putExtra(EXTRA_URL, serverUrl)
+                if (ownerKey != null) putExtra(EXTRA_OWNER_KEY, ownerKey)
             }
 
-        fun startInternet(context: Context, room: String, serverUrl: String, name: String): Boolean =
+        fun startInternet(context: Context, room: String, serverUrl: String, name: String, ownerKey: String? = null): Boolean =
             launchStart(context, KIND_INTERNET, name) {
                 putExtra(EXTRA_ROOM, room)
                 putExtra(EXTRA_URL, serverUrl)
+                if (ownerKey != null) putExtra(EXTRA_OWNER_KEY, ownerKey)
             }
 
         fun startWifiHost(context: Context, name: String): Boolean =

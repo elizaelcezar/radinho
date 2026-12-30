@@ -32,6 +32,7 @@ data class SessionConfig(
     val mode: Mode,
     val name: String,
     val room: String? = null,
+    val ownerKey: String? = null,
     val initialId: Int,
     val isHost: Boolean = false,
     /** Reconexão automática interna do WebSocket (manual = true; Automático controla por fora). */
@@ -164,8 +165,28 @@ class ChannelSession(
     }
 
     /** Comandos do proprietário da sala. */
-    fun kickPeer(peerId: Int) = sendJsonControl(Messages.kick(peerId))
-    fun blockPeer(peerId: Int) = sendJsonControl(Messages.block(peerId))
+    fun kickPeer(peerId: Int) {
+        removePeerLocally(peerId)
+        sendJsonControl(Messages.kick(peerId))
+    }
+
+    fun blockPeer(peerId: Int) {
+        removePeerLocally(peerId)
+        sendJsonControl(Messages.block(peerId))
+    }
+
+    private fun removePeerLocally(peerId: Int) {
+        if (closed || ended.get()) return
+        update { st ->
+            st.copy(
+                peers = st.peers.filterNot { it.id == peerId },
+                directTargetId = if (st.directTargetId == peerId) null else st.directTargetId,
+                remoteSpeakerId = if (st.remoteSpeakerId == peerId) null else st.remoteSpeakerId,
+                receiving = if (st.remoteSpeakerId == peerId) false else st.receiving,
+                receivingDirect = if (st.remoteSpeakerId == peerId) false else st.receivingDirect,
+            )
+        }
+    }
     fun deleteRoom() = sendJsonControl(Messages.deleteRoom())
 
     private fun sendJsonControl(payloadText: String) {
@@ -396,7 +417,7 @@ class ChannelSession(
 
         try {
             // Reenvia o id já adotado no welcome (na primeira entrada é o config.initialId).
-            t.send(Messages.hello(myId, currentName, config.room).toByteArray(Charsets.UTF_8))
+            t.send(Messages.hello(myId, currentName, config.room, config.ownerKey).toByteArray(Charsets.UTF_8))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -455,16 +476,37 @@ class ChannelSession(
     }
 
     private fun onPresence(peers: List<PeerInfo>, ownerId: Int?) {
-        val hasSelf = peers.any { it.id == myId }
-        val normalized = if (hasSelf) peers else peers + PeerInfo(myId, currentName)
-        val others = normalized.count { it.id != myId }
-        val phase = if (others > 0) ChannelPhase.ACTIVE else ChannelPhase.WAITING
-        val targetStillHere = directTargetId?.let { id -> normalized.any { it.id == id } } == true
+        val selfId = myId
+        val incoming = peers.filter { it.id != 0 }.distinctBy { it.id }
+        val incomingById = incoming.associateBy { it.id }
+        val incomingOnlineNames = incoming.filter { it.online && it.id != selfId }.map { it.name }.toSet()
+        val merged = ArrayList<PeerInfo>(incoming.size + 4)
+        val addedIds = HashSet<Int>()
+        // Preserva a ordem dos participantes já conhecidos; quem saiu/ficou inativo vira offline.
+        for (old in _state.value.peers) {
+            if (old.id == selfId) continue
+            val now = incomingById[old.id]
+            if (now != null) {
+                if (addedIds.add(now.id)) merged.add(now.copy(online = true))
+            } else if (old.name !in incomingOnlineNames) {
+                // Continua listado como offline até voltar (mesmo id/nome) ou sair do canal.
+                if (addedIds.add(old.id)) merged.add(old.copy(online = false))
+            }
+        }
+        for (p in incoming) {
+            if (addedIds.add(p.id)) merged.add(if (p.id == selfId) p.copy(online = true, name = currentName) else p)
+        }
+        if (merged.none { it.id == selfId }) {
+            merged.add(PeerInfo(selfId, currentName, online = true))
+        }
+        val onlineOthers = merged.count { it.id != selfId && it.online }
+        val phase = if (onlineOthers > 0) ChannelPhase.ACTIVE else ChannelPhase.WAITING
+        val targetStillHere = directTargetId?.let { id -> merged.any { it.id == id && it.online } } == true
         if (!targetStillHere) directTargetId = null
         update { current ->
-            val speakerStillHere = current.remoteSpeakerId?.let { id -> normalized.any { it.id == id } } == true
+            val speakerStillHere = current.remoteSpeakerId?.let { id -> merged.any { it.id == id && it.online } } == true
             current.copy(
-                peers = normalized,
+                peers = merged,
                 phase = phase,
                 reconnecting = false,
                 receiving = if (speakerStillHere) current.receiving else false,

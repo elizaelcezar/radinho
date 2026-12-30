@@ -734,11 +734,13 @@ private fun PeersFlow(
 
         items(peers, key = { it.id }) { peer ->
             val isSelf = peer.id == session.myId
-            val speaking = (session.receiving && session.remoteSpeakerId == peer.id) ||
-                (isSelf && session.transmitting)
-            val direct = !isSelf && selectedTarget == peer.id
+            val offline = !isSelf && !peer.online
+            val speaking = !offline && ((session.receiving && session.remoteSpeakerId == peer.id) ||
+                (isSelf && session.transmitting))
+            val direct = !isSelf && !offline && selectedTarget == peer.id
             val bg by animateColorAsState(
                 targetValue = when {
+                    offline -> Surface1
                     speaking -> MintSoft
                     direct -> PrivateBlueSoft
                     isSelf -> Surface2
@@ -749,6 +751,7 @@ private fun PeersFlow(
             )
             val borderColor by animateColorAsState(
                 targetValue = when {
+                    offline -> OutlineDark
                     speaking -> Mint
                     direct -> PrivateBlue
                     else -> OutlineDark
@@ -757,12 +760,13 @@ private fun PeersFlow(
                 label = "peerBorder",
             )
             val accent = when {
+                offline -> CreamMuted
                 speaking -> Mint
                 direct -> PrivateBlue
                 isSelf -> Orange
                 else -> Cream
             }
-            val chipModifier = if (isSelf) {
+            val chipModifier = if (isSelf || offline) {
                 Modifier
             } else {
                 Modifier
@@ -778,10 +782,15 @@ private fun PeersFlow(
                     .semantics {
                         contentDescription = when {
                             isSelf -> "${peer.name}, você"
+                            offline -> "${peer.name}, offline"
                             direct -> "${peer.name}, privado selecionado"
                             else -> "Falar em privado com ${peer.name}"
                         }
-                        if (!isSelf) stateDescription = if (direct) "Selecionado" else "Não selecionado"
+                        if (!isSelf) stateDescription = when {
+                            offline -> "Offline"
+                            direct -> "Selecionado"
+                            else -> "Não selecionado"
+                        }
                     },
                 shape = RoundedCornerShape(20.dp),
                 color = bg,
@@ -798,6 +807,7 @@ private fun PeersFlow(
                             .size(34.dp)
                             .background(
                                 when {
+                                    offline -> Surface2.copy(alpha = 0.5f)
                                     speaking -> Mint.copy(alpha = 0.22f)
                                     direct -> PrivateBlue.copy(alpha = 0.22f)
                                     isSelf -> OrangeSoft
@@ -891,12 +901,17 @@ private fun PeersFlow(
                             } else {
                                 Text(
                                     text = when {
+                                        offline -> "Offline"
                                         isSelf -> if (speaking) "Você está falando" else "Você"
                                         speaking -> "Falando agora"
                                         else -> "Tocar p/ privado"
                                     },
                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                    color = if (speaking) Mint else CreamMuted,
+                                    color = when {
+                                        offline -> CreamMuted.copy(alpha = 0.7f)
+                                        speaking -> Mint
+                                        else -> CreamMuted
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

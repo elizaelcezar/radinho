@@ -1,11 +1,11 @@
 package app.radinho.ptt.protocol
 
 /** Participante da sala. */
-data class PeerInfo(val id: Int, val name: String)
+data class PeerInfo(val id: Int, val name: String, val online: Boolean = true)
 
 /** Mensagens cliente → hub/servidor. */
 sealed interface ClientMessage {
-    data class Hello(val v: Int, val id: Int?, val name: String, val room: String?) : ClientMessage
+    data class Hello(val v: Int, val id: Int?, val name: String, val room: String?, val ownerKey: String? = null) : ClientMessage
     /** Define o destinatário do áudio direto (0 limpa e volta a falar para o canal). */
     data class DirectTarget(val v: Int, val to: Int) : ClientMessage
     /** Atualiza o nome exibido sem sair da sala. */
@@ -33,8 +33,9 @@ object Messages {
     const val HELLO_TIMEOUT_MS = 5_000L
     const val FLOOR_TIMEOUT_MS = 350L
     const val BUSY_THROTTLE_MS = 250L
+    private val OWNER_KEY_RE = Regex("^[A-Za-z0-9_-]{8,64}$")
 
-    fun hello(id: Int, name: String, room: String? = null, v: Int = VERSION): String {
+    fun hello(id: Int, name: String, room: String? = null, ownerKey: String? = null, v: Int = VERSION): String {
         val map = linkedMapOf<String, Any?>(
             "t" to "hello",
             "v" to v,
@@ -42,6 +43,7 @@ object Messages {
             "name" to name,
         )
         if (room != null) map["room"] = room
+        if (ownerKey != null) map["ownerKey"] = ownerKey
         return Json.stringify(map)
     }
 
@@ -73,7 +75,11 @@ object Messages {
         val map = linkedMapOf<String, Any?>(
             "t" to "presence",
             "v" to v,
-            "peers" to peers.map { linkedMapOf("id" to it.id, "name" to it.name) },
+            "peers" to peers.map { peer ->
+                linkedMapOf<String, Any?>("id" to peer.id, "name" to peer.name).also { m ->
+                    if (!peer.online) m["online"] = false
+                }
+            },
         )
         if (ownerId != null) map["owner"] = ownerId
         return Json.stringify(map)
@@ -97,7 +103,8 @@ object Messages {
                 val id = Validation.parseIntId(root["id"])
                 val name = Validation.sanitizeName(root["name"] as? String, Validation.MAX_NAME_LENGTH)
                 val room = (root["room"] as? String)?.takeIf { Validation.isValidRoom(it) }
-                ClientMessage.Hello(v, id, name, room)
+                val ownerKey = (root["ownerKey"] as? String)?.takeIf { OWNER_KEY_RE.matches(it) }
+                ClientMessage.Hello(v, id, name, room, ownerKey)
             }
             "dm" -> {
                 val v = Validation.parseIntExact(root["v"]) ?: return null
@@ -149,7 +156,8 @@ object Messages {
                     val id = Validation.parseIntId(map["id"]) ?: continue
                     if (!seen.add(id)) continue
                     val name = Validation.sanitizeName(map["name"] as? String, Validation.MAX_NAME_LENGTH)
-                    peers.add(PeerInfo(id, name))
+                    val online = map["online"] as? Boolean ?: true
+                    peers.add(PeerInfo(id, name, online))
                 }
                 val ownerId = Validation.parseIntId(root["owner"])
                 ServerMessage.Presence(v, peers, ownerId)
