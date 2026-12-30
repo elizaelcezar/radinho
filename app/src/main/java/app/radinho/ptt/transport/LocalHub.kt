@@ -35,7 +35,7 @@ class LocalHub(
     /** Sala do hub: se definida, só aceita hello com o mesmo código de 6 dígitos. */
     private val room: String? = null,
 ) {
-    private class Peer(val id: Int, val name: String, val link: HubLink, val tag: String? = null) {
+    private class Peer(val id: Int, var name: String, val link: HubLink, val tag: String? = null) {
         val control = Channel<ByteArray>(CONTROL_QUEUE_CAPACITY)
         val audio = Channel<ByteArray>(AUDIO_QUEUE_CAPACITY)
         @Volatile
@@ -239,6 +239,7 @@ class LocalHub(
         if (!isJsonFrame(frame)) return
         when (val msg = Messages.parseClientMessage(frame.toString(Charsets.UTF_8))) {
             is ClientMessage.DirectTarget -> setDirectTarget(peer, msg.to)
+            is ClientMessage.Rename -> renamePeer(peer, msg.name)
             is ClientMessage.Kick -> ownerAction(peer, msg.target, block = false)
             is ClientMessage.Block -> ownerAction(peer, msg.target, block = true)
             is ClientMessage.DeleteRoom -> ownerDeleteRoom(peer)
@@ -247,6 +248,17 @@ class LocalHub(
             }
             else -> Unit // hello repetido e mensagens desconhecidas são ignorados
         }
+    }
+
+    private suspend fun renamePeer(peer: Peer, name: String) {
+        val changed = mutex.withLock {
+            if (peers[peer.id] !== peer) return@withLock false
+            if (peer.name == name) false else {
+                peer.name = name
+                true
+            }
+        }
+        if (changed) broadcastPresence()
     }
 
     private suspend fun ownerAction(owner: Peer, targetId: Int, block: Boolean) {

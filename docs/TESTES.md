@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.3.0
+# Testes e QA — Radinho 1.4.0
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -11,7 +11,7 @@ depende de aparelhos físicos.
 | Servidor relay (`server/`) | **42/42 testes** de integração passando (inclui `dm`/`0x03`, isolamento de salas e proprietário `kick`/`block`/`delete`); `npm audit --omit=dev` sem vulnerabilidades; relay 1.2.0 |
 | App Android — testes JVM | **91/91 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, comandos do proprietário e parser/comparação de versão do updater |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
-| App Android — build release | `BUILD SUCCESSFUL`; APK 1.3.0 assinado v2 (`CN=Radinho`) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.0 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -138,13 +138,13 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
 - **Lint:** 0 erros; 19 warnings (dependências mais novas, `UseKtx`,
   `UnusedResources`, `InlinedApi` de FGS, `DataExtractionRules`,
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
-- **APK 1.3.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
-  `/workspace/Radinho-1.3.0.apk`) — **11.839.447 bytes**, SHA-256
-  `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`
+- **APK 1.4.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
+  `/workspace/Radinho-1.4.0.apk`) — **11.855.835 bytes**, SHA-256
+  `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f`
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 4, versionName 1.3.0, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 5, versionName 1.4.0, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -324,6 +324,35 @@ veredito **aprovado com ressalvas**, com estes achados:
   incluindo o fluxo real de instalar um APK novo (permissão de origem e
   confirmação do Android).
 
+### 4.7 Atualização 1.4.0 — nome obrigatório na primeira entrada
+
+- `Prefs.name` deixa de cair em nome genérico/dispositivo: fica vazio até o
+  usuário escolher; `effectiveName()` não usa fallback e `launchChannel()`
+  recusa entrar sem nome.
+- No primeiro acesso (e antes de qualquer entrada iniciada sem nome), o app
+  mostra o diálogo não dispensável **“Como você quer aparecer?”** com campo de
+  nome; **Continuar** só habilita com texto não vazio. O nome é salvo e usado
+  em `hello`/presença/conversas; pode ser alterado em Configurações.
+- Ações pendentes (entrar em sala, abrir/entrar Wi‑Fi/Bluetooth, permissões)
+  são retomadas automaticamente após confirmar o nome.
+- **Home com sala ativa unificada:** a tela inicial deixa de empilhar cartão de
+  modo + canal ativo + código ou painel repetido; mostra apenas o cartão único
+  da sala (detalhe, abas quando >1, **Encerrar** e **Voltar ao canal**) e um
+  botão **Entrar em outra sala** que abre o campo de código sob demanda (com
+  limpeza do código atual e botões Criar/Entrar/Cancelar). Ações principais
+  ficam em barra inferior fixa (Home, Configurações e abas no rodapé do canal).
+- **Renomear sem sair:** `Prefs.name` vazio até definir; ao editar o nome em
+  Configurações o `RadinhoViewModel` chama `RadioService.updateName`, que
+  atualiza todas as sessões ativas (`ChannelSession.setName`) enviando
+  `{"t":"name","v":1,"name":...}` ao relay/`LocalHub` e atualizando o próprio
+  chip imediatamente; `AutoController.updateName` propaga às sessões internas.
+- **Conectividade mais rápida:** `RadinhoViewModel` revalida a rede a cada
+  700 ms e reagenda checagens em 150 ms/550 ms após `onLost`, além dos
+  callbacks `onAvailable`/`onCapabilitiesChanged`/`onUnavailable`, para sugerir
+  os modos locais quase imediatamente ao ficar sem internet.
+- Validação: testes JVM e build release 1.4.0 (91/91); relay 1.2.0 inalterado
+  (42/42); validação física do diálogo/teclado pendente.
+
 ## 5. Revisão de segurança e UX (1ª rodada)
 
 - **Segurança:** 0 críticos, 2 altos (S1 TLS/cleartext; S2 timeout de hello/DoS
@@ -502,8 +531,8 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.3.0` com o asset `Radinho-1.3.0.apk`
-  (<https://github.com/elizaelcezar/radinho/releases/download/v1.3.0/Radinho-1.3.0.apk>)
+  release `v1.4.0` com o asset `Radinho-1.4.0.apk`
+  (<https://github.com/elizaelcezar/radinho/releases/download/v1.4.0/Radinho-1.4.0.apk>)
   e releases anteriores preservadas.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em
   `server/`, contexto `/server`, porta interna 8080, healthcheck `/health`),
@@ -517,9 +546,9 @@ configurada em Configurações).
   `presence` (1 → 2), pacote de áudio de 325 B de A recebido por B em ~2 ms
   com `senderId` sobrescrito e sem eco, `ping`/`pong`, `/health` com
   `rooms:1, clients:2` e depois `rooms:0, clients:0`.
-- **APK padrão 1.3.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
+- **APK padrão 1.4.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
   embutido no build; testes 91/91, lint 0 erros; assinatura v2 `CN=Radinho`;
-  11.839.447 bytes; SHA-256
-  `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`.
+  11.855.835 bytes; SHA-256
+  `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f`.
   O teste de áudio real no aparelho com esse relay ainda depende de dois
   celulares físicos (roteiro na seção 8).

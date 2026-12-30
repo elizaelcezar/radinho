@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.protocol.ServerUrl
+import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.IconActionButton
 import app.radinho.ptt.ui.components.PrimaryButton
 import app.radinho.ptt.ui.components.radinhoBackground
@@ -111,13 +113,17 @@ fun SettingsScreen(
     )
 
     val scroll = rememberScrollState()
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .radinhoBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .imePadding()
+            .imePadding(),
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(scroll)
             .padding(horizontal = 20.dp),
     ) {
@@ -147,7 +153,7 @@ fun SettingsScreen(
             onValueChange = { onNameChange(it.take(20)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text("Meu celular") },
+            placeholder = { Text("Seu nome (aparece nas conversas)") },
             shape = RoundedCornerShape(18.dp),
             colors = fieldColors,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -428,5 +434,10 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .padding(bottom = 20.dp),
         )
+        Spacer(Modifier.height(84.dp))
+    }
+    BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+        SecondaryButton(text = "Voltar", onClick = onBack)
+    }
     }
 }

@@ -112,6 +112,7 @@ class RadioService : Service() {
         fun stopTalking() = this@RadioService.stopTalking()
         fun toggleTalking() = this@RadioService.toggleTalking()
         fun setDirectTarget(peerId: Int?) = this@RadioService.setDirectTarget(peerId)
+        fun updateName(name: String) = this@RadioService.updateName(name)
         fun kickPeer(peerId: Int) = this@RadioService.kickPeer(peerId)
         fun blockPeer(peerId: Int) = this@RadioService.blockPeer(peerId)
         fun deleteRoom() = this@RadioService.deleteRoom()
@@ -185,6 +186,23 @@ class RadioService : Service() {
     fun toggleTalking() {
         val slot = focusedSlot() ?: return
         slot.session?.toggleTalking() ?: slot.autoController?.toggleTalking()
+    }
+
+    fun updateName(name: String) {
+        val clean = Validation.sanitizeName(name, Validation.MAX_NAME_LENGTH, "")
+        if (clean.isBlank()) return
+        slots.values.forEach { slot ->
+            runCatching { slot.session?.setName(clean) }
+            runCatching { slot.autoController?.updateName(clean) }
+            val st = slot.info.session
+            slot.info = slot.info.copy(
+                session = st.copy(
+                    myName = clean,
+                    peers = st.peers.map { if (it.id == st.myId) it.copy(name = clean) else it },
+                )
+            )
+        }
+        publishState()
     }
 
     fun setDirectTarget(peerId: Int?) {

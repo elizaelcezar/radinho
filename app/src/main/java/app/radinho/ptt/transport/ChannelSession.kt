@@ -73,6 +73,8 @@ class ChannelSession(
     @Volatile
     private var myId: Int = config.initialId
     @Volatile
+    private var currentName: String = config.name
+    @Volatile
     private var transport: ClientTransport? = null
     @Volatile
     private var lastRemoteAt: Long = 0L
@@ -144,6 +146,21 @@ class ChannelSession(
         scope.launch(Dispatchers.IO) {
             runCatching { transport?.send(payload) }
         }
+    }
+
+    /** Atualiza o próprio nome na sala atual (e nas próximas reconexões) sem sair. */
+    fun setName(name: String) {
+        val clean = app.radinho.ptt.protocol.Validation.sanitizeName(name, app.radinho.ptt.protocol.Validation.MAX_NAME_LENGTH, "")
+        if (clean.isBlank() || clean == currentName) return
+        currentName = clean
+        val selfId = myId
+        update { st ->
+            st.copy(
+                myName = clean,
+                peers = st.peers.map { if (it.id == selfId) it.copy(name = clean) else it },
+            )
+        }
+        sendJsonControl(Messages.rename(clean))
     }
 
     /** Comandos do proprietário da sala. */
@@ -379,7 +396,7 @@ class ChannelSession(
 
         try {
             // Reenvia o id já adotado no welcome (na primeira entrada é o config.initialId).
-            t.send(Messages.hello(myId, config.name, config.room).toByteArray(Charsets.UTF_8))
+            t.send(Messages.hello(myId, currentName, config.room).toByteArray(Charsets.UTF_8))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -400,7 +417,7 @@ class ChannelSession(
                             myId = id,
                             phase = ChannelPhase.WAITING,
                             reconnecting = false,
-                            peers = listOf(PeerInfo(id, config.name)),
+                            peers = listOf(PeerInfo(id, currentName)),
                         )
                     }
                 },
@@ -439,7 +456,7 @@ class ChannelSession(
 
     private fun onPresence(peers: List<PeerInfo>, ownerId: Int?) {
         val hasSelf = peers.any { it.id == myId }
-        val normalized = if (hasSelf) peers else peers + PeerInfo(myId, config.name)
+        val normalized = if (hasSelf) peers else peers + PeerInfo(myId, currentName)
         val others = normalized.count { it.id != myId }
         val phase = if (others > 0) ChannelPhase.ACTIVE else ChannelPhase.WAITING
         val targetStillHere = directTargetId?.let { id -> normalized.any { it.id == id } } == true

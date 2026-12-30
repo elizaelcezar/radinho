@@ -620,6 +620,10 @@ export function createRelayServer(options = {}) {
       handleDirectTarget(conn, msg);
       return;
     }
+    if (msg.t === 'name') {
+      handleRename(conn, msg);
+      return;
+    }
     if (msg.t === 'kick' || msg.t === 'block') {
       handleOwnerRemove(conn, msg, msg.t === 'block');
       return;
@@ -629,6 +633,17 @@ export function createRelayServer(options = {}) {
       return;
     }
     // hello repetido e mensagens desconhecidas são ignorados.
+  }
+
+  function handleRename(conn, msg) {
+    if (msg.v !== 1 || typeof msg.name !== 'string') return;
+    const raw = msg.name.replace(CONTROL_OR_FORMAT_RE, '').trim();
+    if (!raw) return;
+    const name = sanitizeName(msg.name);
+    if (name === conn.name) return;
+    conn.name = name;
+    const room = conn.room;
+    if (room && !room.deleted) broadcastPresence(room);
   }
 
   function handleOwnerRemove(conn, msg, block) {

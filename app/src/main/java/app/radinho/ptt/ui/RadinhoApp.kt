@@ -22,13 +22,21 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -46,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -59,6 +69,7 @@ import app.radinho.ptt.ui.theme.CreamMuted
 import app.radinho.ptt.ui.theme.Orange
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
+import androidx.compose.ui.text.font.FontWeight
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -101,6 +112,12 @@ fun RadinhoApp(vm: RadinhoViewModel) {
     var deniedAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var deniedRequired by remember { mutableStateOf<List<String>>(emptyList()) }
     var deniedAll by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pendingNameAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var nameDraft by remember { mutableStateOf("") }
+
+    fun withName(action: () -> Unit) {
+        if (state.name.isNotBlank()) action() else pendingNameAction = action
+    }
 
     fun isGranted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -194,25 +211,27 @@ fun RadinhoApp(vm: RadinhoViewModel) {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(Manifest.permission.BLUETOOTH_CONNECT)
         }
-        launchPermissions(all, listOf(Manifest.permission.RECORD_AUDIO)) {
-            val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-            val btAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                isGranted(Manifest.permission.BLUETOOTH_CONNECT)
-            val btEnabled = try {
-                adapter?.isEnabled == true
-            } catch (_: SecurityException) {
-                false
-            }
-            if (adapter != null && btAllowed && !btEnabled) {
-                pendingAutoEnableAction = action
-                try {
-                    enableBluetoothAutoLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-                } catch (_: Exception) {
-                    pendingAutoEnableAction = null
+        withName {
+            launchPermissions(all, listOf(Manifest.permission.RECORD_AUDIO)) {
+                val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+                val btAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    isGranted(Manifest.permission.BLUETOOTH_CONNECT)
+                val btEnabled = try {
+                    adapter?.isEnabled == true
+                } catch (_: SecurityException) {
+                    false
+                }
+                if (adapter != null && btAllowed && !btEnabled) {
+                    pendingAutoEnableAction = action
+                    try {
+                        enableBluetoothAutoLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                    } catch (_: Exception) {
+                        pendingAutoEnableAction = null
+                        action()
+                    }
+                } else {
                     action()
                 }
-            } else {
-                action()
             }
         }
     }
@@ -307,22 +326,26 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     onCreateRoom = vm::createRoom,
                     onSelectRoom = vm::selectRoom,
                     onEnterInternet = {
-                        withChannelPermissions { vm.startInternetChannel() }
+                        withName { withChannelPermissions { vm.startInternetChannel() } }
                     },
                     onOpenSettings = vm::openSettings,
                     onOpenWifiHost = {
-                        withChannelPermissions { vm.startWifiHost() }
+                        withName { withChannelPermissions { vm.startWifiHost() } }
                     },
-                    onOpenWifiJoin = { joinSheet = Mode.WIFI },
+                    onOpenWifiJoin = { withName { joinSheet = Mode.WIFI } },
                     onOpenBluetoothHost = {
-                        withBluetooth {
-                            withChannelPermissions { vm.startBluetoothHost() }
+                        withName {
+                            withBluetooth {
+                                withChannelPermissions { vm.startBluetoothHost() }
+                            }
                         }
                     },
                     onOpenBluetoothJoin = {
-                        withBluetooth {
-                            vm.refreshPairedDevices()
-                            joinSheet = Mode.BLUETOOTH
+                        withName {
+                            withBluetooth {
+                                vm.refreshPairedDevices()
+                                joinSheet = Mode.BLUETOOTH
+                            }
                         }
                     },
                     onOpenChannel = { key -> vm.openChannel(key) },
@@ -399,12 +422,16 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                 onDiscover = vm::startWifiDiscovery,
                 onStopDiscover = vm::stopWifiDiscovery,
                 onConnectHost = { host ->
-                    joinSheet = null
-                    withChannelPermissions { vm.startWifiClient(host.host, host.port, host.name) }
+                    withName {
+                        joinSheet = null
+                        withChannelPermissions { vm.startWifiClient(host.host, host.port, host.name) }
+                    }
                 },
                 onConnectManual = { host, port ->
-                    joinSheet = null
-                    withChannelPermissions { vm.startWifiClient(host, port, null) }
+                    withName {
+                        joinSheet = null
+                        withChannelPermissions { vm.startWifiClient(host, port, null) }
+                    }
                 },
             )
 
@@ -414,15 +441,85 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                 onRefresh = vm::refreshPairedDevices,
                 onOpenBluetoothSettings = openBluetoothSettings,
                 onSelectDevice = { device ->
-                    joinSheet = null
-                    withChannelPermissions(extraRequired = bluetoothConnect) {
-                        vm.startBluetoothClient(device.address, device.name)
+                    withName {
+                        joinSheet = null
+                        withChannelPermissions(extraRequired = bluetoothConnect) {
+                            vm.startBluetoothClient(device.address, device.name)
+                        }
                     }
                 },
             )
 
             else -> Unit
         }
+    }
+
+    if (state.name.isBlank() || pendingNameAction != null) {
+        val trimmed = nameDraft.trim()
+        val canConfirm = trimmed.isNotEmpty()
+        AlertDialog(
+            onDismissRequest = {
+                if (state.name.isNotBlank()) pendingNameAction = null
+            },
+            containerColor = Surface1,
+            titleContentColor = Cream,
+            textContentColor = CreamMuted,
+            title = { Text("Como você quer aparecer?") },
+            text = {
+                Column {
+                    Text(
+                        "Defina seu nome antes de entrar nas salas. Ele aparece para os outros participantes.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = CreamMuted,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it.take(20) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Seu nome") },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Cream,
+                            unfocusedTextColor = Cream,
+                            focusedContainerColor = Surface2,
+                            unfocusedContainerColor = Surface2,
+                            cursorColor = Orange,
+                            focusedBorderColor = Orange,
+                            unfocusedBorderColor = Surface2,
+                            focusedPlaceholderColor = CreamMuted,
+                            unfocusedPlaceholderColor = CreamMuted,
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = {
+                            if (canConfirm) {
+                                vm.updateName(trimmed)
+                                val act = pendingNameAction
+                                pendingNameAction = null
+                                act?.invoke()
+                            }
+                        }),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = canConfirm,
+                    onClick = {
+                        vm.updateName(trimmed)
+                        val act = pendingNameAction
+                        pendingNameAction = null
+                        act?.invoke()
+                    },
+                ) {
+                    Text("Continuar", color = if (canConfirm) Orange else CreamMuted, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
     }
 
     if (showPermissionDialog) {

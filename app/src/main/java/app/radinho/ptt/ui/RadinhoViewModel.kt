@@ -31,6 +31,8 @@ import app.radinho.ptt.transport.WifiDiscovery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +53,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val onlineNow = hasInternet()
     private val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var connectivityJob: Job? = null
 
     private val _ui = MutableStateFlow(
         UiState(
@@ -160,29 +163,48 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         false
     }
 
+    private fun refreshOnline() {
+        val online = hasInternet()
+        _ui.update { ui ->
+            if (ui.online == online) ui
+            else {
+                val mode = when {
+                    online -> Mode.INTERNET
+                    ui.mode == Mode.INTERNET -> Mode.AUTO
+                    else -> ui.mode
+                }
+                ui.copy(online = online, mode = mode)
+            }
+        }
+    }
+
     private fun watchConnectivity() {
         val cm = connectivity ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
-            private fun refresh() {
-                val online = hasInternet()
-                _ui.update { ui ->
-                    if (ui.online == online) ui
-                    else {
-                        val mode = when {
-                            online -> Mode.INTERNET
-                            ui.mode == Mode.INTERNET -> Mode.AUTO
-                            else -> ui.mode
-                        }
-                        ui.copy(online = online, mode = mode)
-                    }
+            override fun onAvailable(network: Network) = refreshOnline()
+            override fun onLost(network: Network) {
+                refreshOnline()
+                // Recheca rápido após a perda: algumas ROMs demoram a limpar a rota ativa.
+                viewModelScope.launch {
+                    delay(150)
+                    refreshOnline()
+                    delay(400)
+                    refreshOnline()
                 }
             }
-            override fun onAvailable(network: Network) = refresh()
-            override fun onLost(network: Network) = refresh()
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refresh()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refreshOnline()
+            override fun onUnavailable() = refreshOnline()
         }
         networkCallback = callback
         runCatching { cm.registerDefaultNetworkCallback(callback) }
+        // Rede de segurança: mesmo sem callback, sugere os modos locais em <1 s ao ficar offline.
+        connectivityJob?.cancel()
+        connectivityJob = viewModelScope.launch {
+            while (isActive) {
+                delay(700)
+                refreshOnline()
+            }
+        }
     }
 
     // ---------- Serviço ----------
@@ -295,9 +317,25 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateName(value: String) {
-        val limited = value.take(Prefs.MAX_UI_NAME)
+        val limited = value.take(Prefs.MAX_UI_NAME).trim()
         prefs.name = limited
-        _ui.update { it.copy(name = limited) }
+        _ui.update { ui ->
+            fun rename(ch: ChannelUiState): ChannelUiState {
+                val st = ch.session
+                return ch.copy(
+                    session = st.copy(
+                        myName = limited,
+                        peers = st.peers.map { if (it.id == st.myId) it.copy(name = limited) else it },
+                    )
+                )
+            }
+            ui.copy(
+                name = limited,
+                channel = ui.channel?.let(::rename),
+                channels = ui.channels.map(::rename),
+            )
+        }
+        if (limited.isNotBlank()) binder?.updateName(limited)
     }
 
     fun setTapToTalk(enabled: Boolean) {
@@ -364,7 +402,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Entrar em canais (o serviço assume a sessão) ----------
 
     private fun effectiveName(): String =
-        Validation.sanitizeName(_ui.value.name, Validation.MAX_NAME_LENGTH, "Meu celular")
+        Validation.sanitizeName(_ui.value.name, Validation.MAX_NAME_LENGTH, "")
 
     private fun bluetoothAdapter(): BluetoothAdapter? = try {
         getApplication<Application>().getSystemService(BluetoothManager::class.java)?.adapter
@@ -373,6 +411,10 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun launchChannel(start: (Application) -> Boolean) {
+        if (effectiveName().isBlank()) {
+            showEvent("Defina seu nome antes de entrar.")
+            return
+        }
         val started = try {
             start(getApplication())
         } catch (_: Exception) {
@@ -682,6 +724,8 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         cancelServerTest()
         networkCallback?.let { runCatching { connectivity?.unregisterNetworkCallback(it) } }
         networkCallback = null
+        connectivityJob?.cancel()
+        connectivityJob = null
         unbindService()
         super.onCleared()
     }

@@ -1,22 +1,22 @@
 package app.radinho.ptt.data
 
 import android.content.Context
-import android.os.Build
-import android.provider.Settings
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.protocol.ServerUrl
-import app.radinho.ptt.protocol.Validation
 
 /** Preferências locais (SharedPreferences): nome, servidor de internet e modo de toque do PTT. */
 class Prefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     private val appContext = context.applicationContext
 
-    val defaultName: String by lazy { detectDeviceName() }
-
+    /** Nome escolhido pelo usuário; vazio até o primeiro acesso (sem nome genérico). */
     var name: String
-        get() = prefs.getString(KEY_NAME, null) ?: defaultName
-        set(value) = prefs.edit().putString(KEY_NAME, value).apply()
+        get() = prefs.getString(KEY_NAME, null)?.trim().orEmpty()
+        set(value) {
+            val trimmed = value.trim()
+            if (trimmed.isEmpty()) prefs.edit().remove(KEY_NAME).apply()
+            else prefs.edit().putString(KEY_NAME, trimmed).apply()
+        }
 
     var serverUrl: String?
         get() = prefs.getString(KEY_SERVER, null)?.let { ServerUrl.normalize(it, BuildConfig.DEBUG) }
@@ -44,15 +44,6 @@ class Prefs(context: Context) {
             prefs.edit().putString(KEY_NODE, generated).apply()
             return generated
         }
-
-    private fun detectDeviceName(): String {
-        val raw = runCatching {
-            Settings.Global.getString(appContext.contentResolver, Settings.Global.DEVICE_NAME)
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: Build.MODEL?.takeIf { it.isNotBlank() }
-            ?: "Meu celular"
-        return Validation.sanitizeName(raw, MAX_UI_NAME, "Meu celular")
-    }
 
     companion object {
         private const val FILE = "radinho_prefs"

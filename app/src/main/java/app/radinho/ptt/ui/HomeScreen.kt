@@ -51,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -62,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.service.ChannelUiPolicy
+import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.IconActionButton
 import app.radinho.ptt.ui.components.PanelCard
 import app.radinho.ptt.ui.components.PrimaryButton
@@ -126,13 +129,24 @@ fun HomeScreen(
     onDownloadUpdate: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
-    Column(
+    var addingRoom by remember { mutableStateOf(false) }
+    val hasActive = state.channels.isNotEmpty()
+    LaunchedEffect(hasActive) { if (!hasActive) addingRoom = false }
+    val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
+    val focusedActive = state.channels.firstOrNull { it.key == state.channel?.key } ?: state.channels.lastOrNull()
+    val complete = state.roomInput.length == 6
+    val partial = state.roomInput.isNotEmpty() && !complete
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .radinhoBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .imePadding()
+            .imePadding(),
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp),
     ) {
@@ -177,79 +191,115 @@ fun HomeScreen(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = "Com quem você quer falar?",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 29.sp, lineHeight = 34.sp),
-            color = Cream,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        if (update.latest != null || update.downloading || update.error != null) {
-            Spacer(Modifier.height(14.dp))
-            UpdateBanner(
-                update = update,
-                onDownload = onDownloadUpdate,
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-        // Com internet, o padrão é Internet e os modos locais ficam ocultos. Sem
-        // internet, o app sugere apenas os modos que funcionam offline.
-        val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
-        if (state.online) {
-            ModeCard(
-                mode = Mode.INTERNET,
-                selected = true,
-                onClick = { onSelectMode(Mode.INTERNET) },
+        if (!hasActive) {
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = "Com quem você quer falar?",
+                style = MaterialTheme.typography.displaySmall.copy(fontSize = 29.sp, lineHeight = 34.sp),
+                color = Cream,
                 modifier = Modifier.fillMaxWidth(),
             )
-        } else {
-            Text(
-                text = "Sem internet — escolha uma opção local.",
-                style = MaterialTheme.typography.bodySmall,
-                color = CreamMuted,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
-            Column(
-                modifier = Modifier
-                    .selectableGroup()
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ModeCard(
-                        mode = Mode.AUTO,
-                        selected = effectiveMode == Mode.AUTO,
-                        onClick = { onSelectMode(Mode.AUTO) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    ModeCard(
-                        mode = Mode.WIFI,
-                        selected = effectiveMode == Mode.WIFI,
-                        onClick = { onSelectMode(Mode.WIFI) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
-                ModeCard(
-                    mode = Mode.BLUETOOTH,
-                    selected = effectiveMode == Mode.BLUETOOTH,
-                    onClick = { onSelectMode(Mode.BLUETOOTH) },
-                    modifier = Modifier.fillMaxWidth(),
+
+            if (update.latest != null || update.downloading || update.error != null) {
+                Spacer(Modifier.height(14.dp))
+                UpdateBanner(
+                    update = update,
+                    onDownload = onDownloadUpdate,
                 )
             }
-        }
 
-        if (state.channels.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            // Com internet, o padrão é Internet e os modos locais ficam ocultos. Sem
+            // internet, o app sugere apenas os modos que funcionam offline.
+            if (state.online) {
+                ModeCard(
+                    mode = Mode.INTERNET,
+                    selected = true,
+                    onClick = { onSelectMode(Mode.INTERNET) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(
+                    text = "Sem internet — escolha uma opção local.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .selectableGroup()
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ModeCard(
+                            mode = Mode.AUTO,
+                            selected = effectiveMode == Mode.AUTO,
+                            onClick = { onSelectMode(Mode.AUTO) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        ModeCard(
+                            mode = Mode.WIFI,
+                            selected = effectiveMode == Mode.WIFI,
+                            onClick = { onSelectMode(Mode.WIFI) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                    ModeCard(
+                        mode = Mode.BLUETOOTH,
+                        selected = effectiveMode == Mode.BLUETOOTH,
+                        onClick = { onSelectMode(Mode.BLUETOOTH) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            AnimatedContent(
+                targetState = effectiveMode,
+                transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(110)) },
+                label = "modePanel",
+            ) { mode ->
+                when (mode) {
+                    Mode.AUTO -> AutoPanel(
+                        state = state,
+                        onEnter = onEnterAuto,
+                        onRoomChange = onRoomChange,
+                        onCreateRoom = onCreateRoom,
+                        onSelectRoom = onSelectRoom,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    Mode.WIFI -> ShortPanel(
+                        caption = "Mesma rede ou hotspot",
+                        onOpenHost = onOpenWifiHost,
+                        onOpenJoin = onOpenWifiJoin,
+                    )
+                    Mode.BLUETOOTH -> ShortPanel(
+                        caption = "Celulares pareados",
+                        onOpenHost = onOpenBluetoothHost,
+                        onOpenJoin = onOpenBluetoothJoin,
+                    )
+                    Mode.INTERNET -> InternetPanel(
+                        state = state,
+                        onRoomChange = onRoomChange,
+                        onCreateRoom = onCreateRoom,
+                        onSelectRoom = onSelectRoom,
+                        onEnter = onEnterInternet,
+                        onOpenSettings = onOpenSettings,
+                    )
+                }
+            }
+        } else {
+            // Com sala ativa: tela unificada; ações principais ficam na barra inferior.
             Spacer(Modifier.height(14.dp))
             ActiveChannelsCard(
                 channels = state.channels,
@@ -257,44 +307,142 @@ fun HomeScreen(
                 onOpen = onOpenChannel,
                 onEnd = onEndChannel,
             )
-        }
 
-        Spacer(Modifier.height(14.dp))
-        AnimatedContent(
-            targetState = effectiveMode,
-            transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(110)) },
-            label = "modePanel",
-        ) { mode ->
-            when (mode) {
-                Mode.AUTO -> AutoPanel(
-                    state = state,
-                    onEnter = onEnterAuto,
-                    onRoomChange = onRoomChange,
-                    onCreateRoom = onCreateRoom,
-                    onSelectRoom = onSelectRoom,
-                    onOpenSettings = onOpenSettings,
-                )
-                Mode.WIFI -> ShortPanel(
-                    caption = "Mesma rede ou hotspot",
-                    onOpenHost = onOpenWifiHost,
-                    onOpenJoin = onOpenWifiJoin,
-                )
-                Mode.BLUETOOTH -> ShortPanel(
-                    caption = "Celulares pareados",
-                    onOpenHost = onOpenBluetoothHost,
-                    onOpenJoin = onOpenBluetoothJoin,
-                )
-                Mode.INTERNET -> InternetPanel(
-                    state = state,
-                    onRoomChange = onRoomChange,
-                    onCreateRoom = onCreateRoom,
-                    onSelectRoom = onSelectRoom,
-                    onEnter = onEnterInternet,
-                    onOpenSettings = onOpenSettings,
-                )
+            if (update.latest != null || update.downloading) {
+                Spacer(Modifier.height(12.dp))
+                UpdateBanner(update = update, onDownload = onDownloadUpdate)
+            }
+
+            if (addingRoom) {
+                Spacer(Modifier.height(12.dp))
+                PanelCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (effectiveMode == Mode.INTERNET || effectiveMode == Mode.AUTO) {
+                            RoomPicker(
+                                state = state,
+                                optional = effectiveMode == Mode.AUTO,
+                                onRoomChange = onRoomChange,
+                                onSelectRoom = onSelectRoom,
+                                onDone = {
+                                    if (complete) {
+                                        if (effectiveMode == Mode.INTERNET) onEnterInternet()
+                                        else onEnterAuto(state.roomInput)
+                                    }
+                                },
+                            )
+                        } else {
+                            Text(
+                                text = if (effectiveMode == Mode.WIFI) "Mesma rede ou hotspot" else "Celulares pareados",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CreamMuted,
+                            )
+                        }
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(108.dp))
+    }
+    BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+        if (hasActive && !addingRoom && focusedActive != null) {
+            IconActionButton(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Entrar em outra sala",
+                onClick = {
+                    onRoomChange("")
+                    addingRoom = true
+                },
+                background = Surface2,
+                tint = Orange,
+                size = 54.dp,
+            )
+            SecondaryButton(
+                text = "Encerrar",
+                onClick = { onEndChannel(focusedActive.key) },
+                modifier = Modifier.weight(1f),
+            )
+            PrimaryButton(
+                text = "Voltar ao canal",
+                onClick = { onOpenChannel(focusedActive.key) },
+                modifier = Modifier.weight(1.3f),
+            )
+        } else if (hasActive && addingRoom) {
+            SecondaryButton(
+                text = "Cancelar",
+                onClick = {
+                    addingRoom = false
+                    onRoomChange("")
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (effectiveMode == Mode.INTERNET || effectiveMode == Mode.AUTO) {
+                SecondaryButton(
+                    text = if (state.savedRooms.isEmpty()) "Criar" else "Criar outra",
+                    onClick = { onCreateRoom(effectiveMode) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            when (effectiveMode) {
+                Mode.INTERNET -> PrimaryButton(
+                    text = "Entrar",
+                    onClick = onEnterInternet,
+                    enabled = complete,
+                    modifier = Modifier.weight(1.2f),
+                )
+                Mode.AUTO -> PrimaryButton(
+                    text = "Entrar",
+                    onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
+                    enabled = !partial,
+                    modifier = Modifier.weight(1.2f),
+                )
+                Mode.WIFI -> {
+                    SecondaryButton("Entrar", onOpenWifiJoin, modifier = Modifier.weight(1f))
+                    PrimaryButton("Abrir", onOpenWifiHost, modifier = Modifier.weight(1f))
+                }
+                Mode.BLUETOOTH -> {
+                    SecondaryButton("Entrar", onOpenBluetoothJoin, modifier = Modifier.weight(1f))
+                    PrimaryButton("Abrir", onOpenBluetoothHost, modifier = Modifier.weight(1f))
+                }
+            }
+        } else {
+            when (effectiveMode) {
+                Mode.INTERNET -> {
+                    SecondaryButton(
+                        text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
+                        onClick = { onCreateRoom(Mode.INTERNET) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryButton(
+                        text = if (complete) "Entrar na sala" else "Entrar",
+                        onClick = onEnterInternet,
+                        enabled = complete,
+                        modifier = Modifier.weight(1.2f),
+                    )
+                }
+                Mode.AUTO -> {
+                    SecondaryButton(
+                        text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
+                        onClick = { onCreateRoom(Mode.AUTO) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryButton(
+                        text = if (complete) "Entrar na sala" else "Entrar",
+                        onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
+                        enabled = !partial,
+                        modifier = Modifier.weight(1.2f),
+                    )
+                }
+                Mode.WIFI -> {
+                    SecondaryButton("Entrar", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                    PrimaryButton("Abrir canal", onOpenWifiHost, modifier = Modifier.weight(1f))
+                }
+                Mode.BLUETOOTH -> {
+                    SecondaryButton("Entrar", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                    PrimaryButton("Abrir canal", onOpenBluetoothHost, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
     }
 }
 
@@ -407,12 +555,13 @@ private fun ActiveChannelsCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = CreamMuted)
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (channels.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 channels.forEach { channel ->
                     val selected = channel.key == focused.key
                     val speaking = channel.session.receiving || channel.session.transmitting
@@ -453,11 +602,8 @@ private fun ActiveChannelsCard(
                         }
                     }
                 }
+                }
             }
-            Spacer(Modifier.height(14.dp))
-            PrimaryButton(text = "Voltar ao canal", onClick = { onOpen(focused.key) })
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(text = "Encerrar sala em foco", onClick = { onEnd(focused.key) })
         }
     }
 }
@@ -566,19 +712,6 @@ private fun AutoPanel(
                 onSelectRoom = onSelectRoom,
                 onDone = { if (complete) onEnter(state.roomInput) },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(
-                    text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
-                    onClick = { onCreateRoom(Mode.AUTO) },
-                    modifier = Modifier.weight(1f),
-                )
-                PrimaryButton(
-                    text = if (complete) "Entrar na sala" else "Entrar",
-                    onClick = { onEnter(state.roomInput.takeIf { complete }) },
-                    enabled = !partial,
-                    modifier = Modifier.weight(1.2f),
-                )
-            }
             if (state.roomInput.isEmpty()) {
                 Text(
                     text = "Sem código: entra na sala aberta do Automático.",
@@ -615,8 +748,6 @@ private fun ShortPanel(
                 style = MaterialTheme.typography.bodySmall,
                 color = CreamMuted,
             )
-            PrimaryButton(text = "Abrir canal", onClick = onOpenHost)
-            SecondaryButton(text = "Entrar em um canal", onClick = onOpenJoin, icon = Icons.Rounded.Search)
         }
     }
 }
@@ -653,19 +784,6 @@ private fun InternetPanel(
                 onSelectRoom = onSelectRoom,
                 onDone = { if (complete) onEnter() },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(
-                    text = if (state.savedRooms.isEmpty()) "Criar sala" else "Criar outra",
-                    onClick = { onCreateRoom(Mode.INTERNET) },
-                    modifier = Modifier.weight(1f),
-                )
-                PrimaryButton(
-                    text = if (complete) "Entrar na sala" else "Entrar",
-                    onClick = onEnter,
-                    enabled = complete,
-                    modifier = Modifier.weight(1.2f),
-                )
-            }
             ServerLine(state.serverUrl)
         }
     }

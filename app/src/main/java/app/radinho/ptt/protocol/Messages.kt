@@ -8,6 +8,8 @@ sealed interface ClientMessage {
     data class Hello(val v: Int, val id: Int?, val name: String, val room: String?) : ClientMessage
     /** Define o destinatário do áudio direto (0 limpa e volta a falar para a sala). */
     data class DirectTarget(val v: Int, val to: Int) : ClientMessage
+    /** Atualiza o nome exibido sem sair da sala. */
+    data class Rename(val v: Int, val name: String) : ClientMessage
     /** Comandos do proprietário da sala. */
     data class Kick(val v: Int, val target: Int) : ClientMessage
     data class Block(val v: Int, val target: Int) : ClientMessage
@@ -48,6 +50,10 @@ object Messages {
     /** Comando de áudio direto: [to] é o id do participante ou null/0 para falar com todos. */
     fun directTarget(to: Int?, v: Int = VERSION): String =
         "{\"t\":\"dm\",\"v\":$v,\"to\":${to ?: 0}}"
+
+    fun rename(name: String, v: Int = VERSION): String = Json.stringify(
+        linkedMapOf("t" to "name", "v" to v, "name" to name)
+    )
 
     fun kick(target: Int, v: Int = VERSION): String =
         "{\"t\":\"kick\",\"v\":$v,\"target\":$target}"
@@ -111,6 +117,14 @@ object Messages {
                 val v = Validation.parseIntExact(root["v"]) ?: return null
                 if (v != VERSION) return null
                 ClientMessage.DeleteRoom(v)
+            }
+            "name" -> {
+                val v = Validation.parseIntExact(root["v"]) ?: return null
+                if (v != VERSION) return null
+                val raw = root["name"] as? String ?: return null
+                val name = Validation.sanitizeName(raw, Validation.MAX_NAME_LENGTH, "")
+                if (name.isBlank()) return null
+                ClientMessage.Rename(v, name)
             }
             "ping" -> ClientMessage.Ping
             else -> ClientMessage.Unknown

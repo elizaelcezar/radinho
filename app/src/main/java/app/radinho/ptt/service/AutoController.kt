@@ -53,12 +53,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 @SuppressLint("MissingPermission") // BLUETOOTH_CONNECT é verificado por hasBluetoothPermission()/runCatching
 class AutoController(
     context: Context,
-    private val myName: String,
+    myName: String,
     private val node: String,
     private val code: String?,
     private val serverUrl: String?,
     private val onChannelUpdate: (ChannelUiState) -> Unit,
 ) {
+    private var myName: String = myName
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val hub = LocalHub(
@@ -175,6 +176,18 @@ class AutoController(
         playbackMuted = muted
         listOfNotNull(wifiClientSession, btClientSession, hostSession, internetSession)
             .forEach { runCatching { it.setPlaybackMuted(muted) } }
+    }
+
+    fun updateName(name: String) {
+        if (name == myName) return
+        myName = name
+        listOfNotNull(hostSession, wifiClientSession, btClientSession, internetSession)
+            .forEach { runCatching { it.setName(name) } }
+        hostState = hostState?.copy(myName = name)
+        wifiClientState = wifiClientState?.copy(myName = name)
+        btClientState = btClientState?.copy(myName = name)
+        internetState = internetState?.copy(myName = name)
+        publish(force = true)
     }
 
     fun setDirectTarget(peerId: Int?) {

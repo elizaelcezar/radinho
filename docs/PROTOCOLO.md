@@ -41,6 +41,9 @@ descartado e o destino é limpo — **nunca** há fallback para broadcast.
 
 - `{"t":"hello","v":1,"id":1234,"name":"Ana"}` — primeira mensagem, obrigatória
   (na Internet, inclui também `"room":"123456"`).
+- `{"t":"name","v":1,"name":"Ana"}` — atualiza o próprio nome na sala atual
+  (1..24 caracteres após sanitização); o hub/servidor reenvia `presence` e o
+  cliente passa a usar o novo nome também em reconexões.
 - `{"t":"kick","v":1,"target":1234}` — **somente o proprietário** remove um
   participante da sala (o alvo recebe `error`/`kicked` e é fechado com 1008).
 - `{"t":"block","v":1,"target":1234}` — **somente o proprietário** remove e

@@ -251,12 +251,6 @@ fun ChannelScreen(
                 }
             }
 
-            if (channels.size > 1) {
-                Spacer(Modifier.height(8.dp))
-                ChannelTabs(channels = channels, selectedKey = channel.key, onSelect = onSelectChannel)
-                Spacer(Modifier.height(2.dp))
-            }
-
             // Enquanto o Automático procura alguém, não mostra chip de si mesmo nem "1/8".
             if (channel.mode == Mode.AUTO && channel.transport == null) {
                 Spacer(Modifier.height(4.dp))
@@ -358,6 +352,10 @@ fun ChannelScreen(
             }
 
             ChannelBottomInfo(channel = channel, onCopy = onCopy)
+            if (channels.size > 1) {
+                Spacer(Modifier.height(8.dp))
+                ChannelTabs(channels = channels, selectedKey = channel.key, onSelect = onSelectChannel)
+            }
             Spacer(Modifier.height(10.dp))
         }
     }

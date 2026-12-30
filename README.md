@@ -45,6 +45,10 @@ reconexão breve e explícita (“Trocando para…”).
   à sala. Um selo e o botão de falar deixam explícito quando está “para todos”
   (laranja) ou “privado” (azul, com cadeado). Se a pessoa sair, o envio direto
   é limpo (nunca cai para broadcast por engano).
+- **Home unificada com sala ativa**: depois de entrar, a primeira tela mostra
+  só o cartão da sala ativa (com “Voltar ao canal”, “Encerrar” e, se houver
+  mais de uma, as abas) e um botão discreto **Entrar em outra sala** que abre o
+  campo de código só quando você quiser — sem repetir modo, código e painel.
 - **Várias salas ativas ao mesmo tempo**: cada sala fica conectada em uma aba
   própria na tela do canal; dá para receber de diferentes pessoas, alternar de
   aba sem encerrar as outras e encerrar só a sala em foco. As salas em segundo
@@ -86,6 +90,19 @@ reconexão breve e explícita (“Trocando para…”).
 - **Servidor de voz incluído** em [`server/`](server/README.md): Node.js 20+,
   dependência única `ws`, sem banco, sem gravação, logs sem PII, Dockerfile
   non-root com healthcheck.
+- **Botões ao alcance do polegar**: as ações principais e a navegação ficam
+  em uma **barra inferior fixa** — na Home (Criar/Entrar, Encerrar/Voltar ao
+  canal, + outra sala), em Configurações (Voltar) e as abas de salas na tela do
+  canal; o PTT continua grande na região inferior central.
+- **Detecção rápida de internet**: além dos callbacks de conectividade, o app
+  revalida a rede a cada ~0,7 s e logo após a perda (150 ms/550 ms), sugerindo
+  os modos locais quase imediatamente ao desligar Wi‑Fi/dados.
+- **Nome na primeira entrada**: no primeiro acesso o app pede **“Como você
+  quer aparecer?”** antes de entrar em qualquer sala; sem nome válido o botão
+  **Continuar** fica desabilitado e nenhum nome genérico é usado. O nome fica
+  salvo e pode ser alterado em Configurações; ao editar com salas ativas, o
+  novo nome é enviado na hora (`{"t":"name"}`) para todas as salas e atualiza
+  os participantes sem precisar sair/entrar.
 - **Proprietário da sala**: o primeiro a entrar vira proprietário (o cargo
   transfere para o próximo ao sair). Na tela do canal ele vê **PROPRIETÁRIO** e
   pode **remover** um participante (kick), **bloquear** (não volta àquela sala
@@ -110,16 +127,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.3.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.3.0/Radinho-1.3.0.apk)
-  (também disponível em `/workspace/Radinho-1.3.0.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.0/Radinho-1.4.0.apk)
+  (também disponível em `/workspace/Radinho-1.4.0.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`.
+- SHA-256 do APK final: `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.3.0` (versionCode 4) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.0` (versionCode 5) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -127,7 +144,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.3.0.apk`.
+`adb install Radinho-1.4.0.apk`.
 
 ## Como usar
 
@@ -408,7 +425,9 @@ npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
 
 ## Versão
 
-`1.3.0` — proprietário da sala (remover/bloquear/excluir), visual minimalista repaginado com efeitos (fundo com brilho radial
+`1.4.0` — barra inferior de ações/navegação, detecção rápida de internet,
+fluxo obrigatório de nome na primeira entrada (sem nome genérico),
+proprietário da sala (remover/bloquear/excluir), visual minimalista repaginado com efeitos (fundo com brilho radial
 discreto, símbolo com pulso suave, cartões em gradiente, radar/órbitas
 animadas e barras de voz),
 atualização in-app com verificação no GitHub, download do APK com progresso e
