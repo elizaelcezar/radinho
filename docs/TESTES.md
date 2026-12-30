@@ -128,7 +128,9 @@ Resultado (build limpo independente + build final após B1–B3): **`BUILD SUCCE
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
 - **APK:** `app/build/outputs/apk/release/app-release.apk` —
   **11.790.679 bytes**, SHA-256
-  `5f737869d018823cf11f93d8186c7b1af0934c5c4f68282c171092ebf8a7d5a8`.
+  `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566`
+  (build final com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
+  a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
   `app.radinho.ptt`, versionCode 1, versionName 1.0.0, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
@@ -277,8 +279,11 @@ veredito **aprovado com ressalvas**, com estes achados:
     (AutoPolicyTest vai a 12) e verificação de versões crescentes/roster final
     em `RealtimeTransportTest`.
 - **Build final (orquestrador + agente):** `BUILD SUCCESSFUL`, **67/67 testes**
-  (0 falhas), lint 0 erros/20 warnings, APK 11.790.679 bytes, SHA-256
-  `5f737869d018823cf11f93d8186c7b1af0934c5c4f68282c171092ebf8a7d5a8`.
+  (0 falhas), lint 0 erros/20 warnings, APK 11.790.679 bytes. O primeiro build
+  final teve SHA-256 `5f737869…`; após embutir o relay padrão
+  (`RADINHO_DEFAULT_RELAY_URL`), o APK final passou a
+  `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566`,
+  com 67/67 testes e lint 0 erros revalidados.
   A QA independente não rodou uma 4ª rodada após B1–B3; as três correções são
   pequenas, têm testes JVM e foram revisadas pelo orquestrador.
 
@@ -365,3 +370,25 @@ configurada em Configurações).
   depende da rede permitir broadcast/tráfego entre clientes; sem E2EE; “Forçar
   parada” encerra o canal; abuso por IP depende da borda Cloudflare;
   `Dockerfile` não construído neste ambiente.
+
+## 10. Publicação e verificação em produção
+
+- **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
+  release `v1.0.0` com o asset `Radinho-1.0.0.apk`
+  (<https://github.com/elizaelcezar/radinho/releases/download/v1.0.0/Radinho-1.0.0.apk>).
+- **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em
+  `server/`, contexto `/server`, porta interna 8080, healthcheck `/health`),
+  domínio `radinho.168.138.247.146.sslip.io` com HTTPS Let's Encrypt via
+  Traefik. O primeiro deploy falhou por contexto `.`; corrigido para `/server`
+  e o build Docker concluiu com sucesso. Detalhes em `docs/DEPLOY.md`.
+- **Healthcheck público:** `GET https://radinho.168.138.247.146.sslip.io/health`
+  → `200` `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}`.
+- **E2E WSS público:** dois clientes reais em
+  `wss://radinho.168.138.247.146.sslip.io/ws`, sala `482913`: `welcome` +
+  `presence` (1 → 2), pacote de áudio de 325 B de A recebido por B em ~2 ms
+  com `senderId` sobrescrito e sem eco, `ping`/`pong`, `/health` com
+  `rooms:1, clients:2` e depois `rooms:0, clients:0`.
+- **APK padrão:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
+  embutido no build; testes 67/67, lint 0 erros; assinatura v2 `CN=Radinho`.
+  O teste de áudio real no aparelho com esse relay ainda depende de dois
+  celulares físicos (roteiro na seção 8).

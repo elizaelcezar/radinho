@@ -1,0 +1,102 @@
+# Deploy do Radinho — relay público e APK
+
+Última atualização: 30/12/2026.
+
+## 1. Resultado
+
+| Item | Valor |
+| --- | --- |
+| Repositório público | <https://github.com/elizaelcezar/radinho> |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.0.0/Radinho-1.0.0.apk> |
+| SHA-256 do APK | `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566` |
+| Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
+| WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
+| Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
+| Plataforma | Dokploy (projeto `radinho`, aplicação `radinho-relay`, ambiente `production`) |
+| Container | `server/Dockerfile` (Node 22 Alpine, usuário `node`, porta interna `8080`) |
+| TLS | Let's Encrypt via Traefik do Dokploy |
+| App Android | `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws` embutido no build |
+
+O APK final já aponta para esse relay como servidor padrão. O usuário não
+precisa configurar servidor: no modo Automático basta um código de 6 dígitos
+para o fallback Internet; no modo Internet, o mesmo código. Quem preferir pode
+salvar outro servidor em Configurações (o valor salvo tem prioridade).
+
+## 2. Como o relay foi publicado no Dokploy
+
+1. Repositório público `elizaelcezar/radinho` criado e branch `main` enviada
+   (código do app, servidor, Dockerfile, testes e docs).
+2. Projeto `radinho` criado no Dokploy com ambiente `production`.
+3. Aplicação `radinho-relay` criada e conectada ao GitHub (`owner:
+   elizaelcezar`, `repository: radinho`, `branch: main`).
+4. Build configurado como `dockerfile` com:
+   - **build path:** `/server`
+   - **dockerfile:** `Dockerfile`
+   - **docker context path:** `/server`
+   - **trigger:** `push`
+   - O primeiro deploy usou contexto `.` (raiz do repo) e falhou porque o
+     Dockerfile está em `server/`; com o contexto `/server` o build passou.
+5. Variáveis de ambiente do container: `NODE_ENV=production`, `PORT=8080`,
+   `HOST=0.0.0.0` (também definidas no Dockerfile).
+6. Domínio adicionado à aplicação:
+   - host: `radinho.168.138.247.146.sslip.io`
+   - porta do container: `8080`
+   - HTTPS: sim; certificado: Let's Encrypt; path `/`; stripPath: não.
+7. Deploy executado pelo Dokploy: `docker build` + container iniciado; logs de
+   runtime: `{"event":"listening","port":8080}`. Healthcheck do Dockerfile:
+   `GET /health` na porta 8080.
+
+O domínio usa `sslip.io` (DNS curinga público que resolve
+`radinho.168.138.247.146.sslip.io` para `168.138.247.146`), o mesmo padrão já
+usado por outros serviços do Dokploy. Não foi criado túnel novo, não foi
+alterado DNS da Cloudflare e a porta 8080 não é publicada diretamente; o
+Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
+
+## 3. Verificações feitas no ambiente público
+
+- `GET https://radinho.168.138.247.146.sslip.io/health` → `200`:
+  `{"ok":true,"service":"radinho-relay","version":"1.0.0","rooms":0,"clients":0}`.
+- `GET /` → JSON com nome, versão, protocolo e endpoints.
+- Dois clientes `ws` reais conectados em
+  `wss://radinho.168.138.247.146.sslip.io/ws` na sala `482913`:
+  - `hello` → `welcome` + `presence` (1 e 2 participantes);
+  - pacote de áudio de 325 B de A → recebido por B em ~2 ms, `senderId`
+    sobrescrito para o id de A (101) e **sem eco** para A;
+  - `ping` → `pong`;
+  - `/health` mostrou `rooms:1, clients:2` com os clientes conectados e
+    `rooms:0, clients:0` após fechá-los.
+- APK final verificado: assinatura v2 `CN=Radinho`; a URL padrão
+  `radinho.168.138.247.146.sslip.io` está presente no `classes2.dex`; nenhum
+  keystore/`local.properties`/`.env` no APK.
+
+## 4. Como atualizar
+
+- **Novo código do app/servidor:** commit e `git push origin main`. O Dokploy
+  está configurado com trigger `push` para o relay. Para o APK, gerar release
+  no GitHub com o novo `Radinho-<versão>.apk`.
+- **Trocar o relay padrão do APK:** definir em `local.properties` (ignorado no
+  Git) ou variável de ambiente:
+  `RADINHO_DEFAULT_RELAY_URL=wss://seu-host/ws` e rodar
+  `./gradlew assembleRelease`. Em builds locais, o override de `aapt2` deste
+  sandbox é necessário (`-Pandroid.aapt2FromMavenOverride=/workspace/tools/aapt2`).
+- **Trocar o domínio do relay:** adicionar o novo domínio na aplicação
+  `radinho-relay` no Dokploy (porta 8080, HTTPS/Let's Encrypt), apontar o DNS
+  correspondente e gerar um novo APK com a nova URL padrão.
+- **Usar Cloudflare Tunnel/domínio próprio:** o relay fala HTTP/WS na 8080 e
+  pode ficar atrás do túnel existente; nesse caso adicione o hostname no painel
+  do túnel/Dokploy, use `wss://<hostname>/ws` e recompile o APK com essa URL.
+  Nada disso foi alterado nesta publicação.
+
+## 5. Segurança e operação
+
+- Relay sem gravação, sem banco e sem logs de PII; salas em memória (instância
+  única).
+- Proteções embutidas: 8 participantes/sala, 4096 B de payload, rate limit por
+  conexão, `Origin` recusado (`403`), `maxConnections=500`, `maxRooms=500`,
+  `maxPendingHellos=100`, backpressure de áudio, logs agregados.
+- O relay público está exposto diretamente via Traefik/Dokploy, sem WAF por IP
+  dedicado; para uso crítico, coloque um hostname próprio atrás de Cloudflare
+  com Rate Limiting/WAF.
+- O APK publicado está assinado com a chave local `radinho.keystore` (não
+  versionada). Guarde essa chave para conseguir atualizar o app mantendo a
+  mesma assinatura.

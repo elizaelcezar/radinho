@@ -65,8 +65,14 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- APK assinado (release): `Radinho-1.0.0.apk` (cópia na raiz do workspace;
-  build em `app/build/outputs/apk/release/app-release.apk`).
+- **Download público:** [Radinho-1.0.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.0.0/Radinho-1.0.0.apk)
+  (também disponível em `/workspace/Radinho-1.0.0.apk` neste ambiente e em
+  `app/build/outputs/apk/release/app-release.apk` após o build).
+- SHA-256 do APK final: `a47e9c9611aa6820adbded2300927ba5e8c062227e058be324b51105a4976566`.
+- **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
+  (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
+  `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
+  remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
 - Pacote: `app.radinho.ptt` · versão `1.0.0` (versionCode 1) · assinatura v2
   (`CN=Radinho`).
@@ -122,30 +128,30 @@ entrar no canal. Use os modos manuais se quiser controlar quem participa.
 4. Segure **Falar**. O botão **Abrir Ajustes de Bluetooth** na lista abre os
    Ajustes do sistema.
 
-### Internet (manual, grandes distâncias)
+### Internet (grandes distâncias)
 
-1. Publique o servidor de [`server/`](server/README.md) em um hostname HTTPS
-   (ex.: Dokploy + Cloudflare Tunnel existente). A URL do app será
-   `wss://<hostname>/ws`.
-2. No Radinho, abra **Configurações**, preencha **Servidor de internet** e
-   toque em **Salvar servidor**; use **Testar conexão** para conferir. Aceita
-   `wss://host/ws`, ou `https://host` (vira `wss://host/ws`). Em rede local,
-   `ws://` é aceito com aviso “Sem TLS”; em release, `ws://` para host público
-   é recusado.
-3. No modo **Internet**, toque em **Sortear** (ou digite um código de 6
-   dígitos) e **Entrar**. A outra pessoa digita o mesmo código e entra.
-4. Segure **Falar** e fale; solte para ouvir.
+1. **Este APK já vem com o servidor padrão configurado:**
+   `wss://radinho.168.138.247.146.sslip.io/ws` — relay público do Radinho
+   publicado no Dokploy (porta interna 8080, healthcheck `/health`, TLS
+   Let's Encrypt via Traefik). Não é preciso configurar nada. Se quiser usar
+   outro servidor, abra **Configurações**, preencha **Servidor de internet**,
+   salve e use **Testar conexão**; o endereço salvo tem prioridade sobre o
+   padrão do build. Aceita `wss://host/ws` ou `https://host` (vira
+   `wss://host/ws`); `ws://` só é aceito para rede local, com aviso “Sem TLS”.
+2. No modo **Internet** (ou em **Automático → Código para internet**), toque em
+   **Sortear** (ou digite um código de 6 dígitos) e **Entrar**. A outra pessoa
+   digita o mesmo código e entra.
+3. Segure **Falar** e fale; solte para ouvir.
 
-**Zero configuração de Internet no build:** o app lê a propriedade/variável
-`RADINHO_DEFAULT_RELAY_URL` ao compilar e a usa como servidor padrão
-(`BuildConfig.DEFAULT_RELAY_URL`). Se o operador definir
-`RADINHO_DEFAULT_RELAY_URL=wss://radinho.seudominio.com.br/ws` no
-`local.properties` ou no ambiente do build, o usuário final não precisa
-configurar servidor nenhum: o modo Automático/Internet já funciona com o
-relay público. **Neste APK de desenvolvimento a URL padrão está vazia**, então
-o uso local (Automático/Wi‑Fi/Bluetooth) é zero-config, mas a Internet pede o
-endereço uma vez em Configurações. Sem um servidor configurado, o painel
-Internet mostra apenas “Internet precisa de servidor” + **Configurar**.
+**Como o servidor padrão é escolhido no build:** o Gradle lê
+`RADINHO_DEFAULT_RELAY_URL` de `local.properties` ou do ambiente e gera
+`BuildConfig.DEFAULT_RELAY_URL`; o app usa esse valor quando não há servidor
+salvo pelo usuário. Neste APK o valor é
+`wss://radinho.168.138.247.146.sslip.io/ws`. Para trocar o relay padrão, altere
+a propriedade e gere um novo APK; para usar o seu próprio relay, publique
+[`server/`](server/README.md) (Dockerfile pronto para Dokploy) e salve a URL em
+Configurações ou embuta-a no build. O passo a passo do deploy feito está em
+[`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ### Tela do canal
 
@@ -308,20 +314,25 @@ npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
   local ou Internet (até 8 participantes) para garantir que todos entrem no
   mesmo hub; em redes com descoberta parcial, um terceiro celular pode não
   convergir para o host de menor `node`.
-- **Internet zero-config** depende de o APK ser gerado com
-  `RADINHO_DEFAULT_RELAY_URL` apontando para um relay público. Neste APK a URL
-  padrão está vazia; o modo local é zero-config, a Internet pede o endereço uma
-  vez.
-- **Docker** não estava disponível neste sandbox; o Dockerfile do servidor foi
-  validado por inspeção e pelo build de produção simulado (`npm ci --omit=dev`),
-  mas a imagem deve ser construída no Dokploy/CI.
+- **Servidor padrão em `*.sslip.io`:** o hostname público atual é
+  `radinho.168.138.247.146.sslip.io` (TLS Let's Encrypt no Traefik/Dokploy),
+  não um domínio próprio sob `ecentra.com.br` nem uma rota do Cloudflare Tunnel.
+  Para usar um domínio próprio, aponte-o no Dokploy/Cloudflare e gere um novo
+  APK com `RADINHO_DEFAULT_RELAY_URL` atualizado.
+- **Docker local:** não havia Docker neste sandbox, mas a imagem foi construída
+  e implantada com sucesso no Dokploy (Node 22 Alpine, non-root, healthcheck
+  `/health`).
 - **Servidor em memória e instância única**: reiniciar o relay encerra as salas;
-  múltiplas réplicas sem afinidade quebram o relay.
+  múltiplas réplicas sem afinidade quebram o relay. O relay público não tem WAF
+  por IP na frente; os limites por processo (8/sala, rate limit por conexão,
+  `maxConnections=500`, `maxRooms=500`, `Origin` recusado) são a proteção
+  embutida.
 - **Wi‑Fi local** depende de a rede/hotspot permitir tráfego entre clientes,
   broadcast UDP e `MulticastLock`; se não permitir, use IP manual, Bluetooth ou
   Internet.
 - **Sem E2EE** no modo Internet. O código de 6 dígitos não é autenticação
-  forte; para uso público, proteja o hostname na Cloudflare.
+  forte; para uso público, proteja o hostname com WAF/rate limiting (ex.:
+  Cloudflare na frente do relay) e não exponha a porta 8080 diretamente.
 - **Sem reconexão automática** em Wi‑Fi local/Bluetooth manuais: se o host
   cair, o cliente encerra com aviso (o Automático faz fallback).
 
