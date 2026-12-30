@@ -21,6 +21,8 @@ val Orange = Color(0xFFFF6B2C)
 val OrangeSoft = Color(0x26FF6B2C)
 val Mint = Color(0xFF7BE0AD)
 val MintSoft = Color(0x267BE0AD)
+val PrivateBlue = Color(0xFF7AA2FF)
+val PrivateBlueSoft = Color(0x267AA2FF)
 val ErrorRed = Color(0xFFFF6B6B)
 val OutlineDark = Color(0xFF343A35)
 

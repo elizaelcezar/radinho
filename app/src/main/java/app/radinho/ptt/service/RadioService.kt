@@ -55,22 +55,30 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Serviço em primeiro plano que é o dono da sessão ativa (transporte, hub local,
- * captura/reprodução de áudio e estado). A Activity apenas observa [state] e envia comandos.
- * Continua recebendo e tocando áudio com a tela apagada, app em segundo plano ou removido
- * dos recentes, enquanto o sistema mantiver o serviço em primeiro plano.
+ * Serviço em primeiro plano dono de uma ou mais salas ativas simultaneamente
+ * (transporte, hub local, captura/reprodução e estado). A Activity observa [state],
+ * escolhe a sala em foco (abas) e envia comandos; as demais salas continuam
+ * conectadas e recebendo em segundo plano, com o áudio silenciado até ficarem em foco.
  */
 class RadioService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(RadioState())
     val state: StateFlow<RadioState> = _state.asStateFlow()
 
-    private var session: ChannelSession? = null
-    private var sessionScope: CoroutineScope? = null
-    private var autoController: AutoController? = null
-    private var wifiHost: WifiHostManager? = null
-    private var btHost: BluetoothHostManager? = null
-    private var currentChannel: ChannelUiState? = null
+    private class Slot(
+        val key: String,
+        val scope: CoroutineScope,
+        var info: ChannelUiState,
+    ) {
+        var session: ChannelSession? = null
+        var autoController: AutoController? = null
+        var wifiHost: WifiHostManager? = null
+        var btHost: BluetoothHostManager? = null
+    }
+
+    private val slots = LinkedHashMap<String, Slot>()
+    private var focusedKey: String? = null
+    private var audioSilenced = false
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -79,14 +87,13 @@ class RadioService : Service() {
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (AudioFocusPolicy.actionFor(change)) {
             AudioFocusPolicy.Action.SILENCE -> {
-                session?.stopTalking()
-                session?.setPlaybackMuted(true)
-                autoController?.stopTalking()
-                autoController?.setPlaybackMuted(true)
+                audioSilenced = true
+                stopTalking()
+                applyPlaybackMutes()
             }
             AudioFocusPolicy.Action.RESUME -> {
-                session?.setPlaybackMuted(false)
-                autoController?.setPlaybackMuted(false)
+                audioSilenced = false
+                applyPlaybackMutes()
             }
             AudioFocusPolicy.Action.NONE -> Unit
         }
@@ -105,7 +112,8 @@ class RadioService : Service() {
         fun stopTalking() = this@RadioService.stopTalking()
         fun toggleTalking() = this@RadioService.toggleTalking()
         fun setDirectTarget(peerId: Int?) = this@RadioService.setDirectTarget(peerId)
-        fun leaveChannel() = this@RadioService.leaveChannel()
+        fun leaveChannel(key: String? = null) = this@RadioService.leaveChannel(key)
+        fun selectChannel(key: String?) = this@RadioService.selectChannel(key)
     }
 
     private val binder = LocalBinder()
@@ -120,32 +128,33 @@ class RadioService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                // Entra em primeiro plano imediatamente, mesmo antes de conectar.
-                promoteToForeground(null)
+                promoteToForeground(focusedSlot()?.info)
                 val kind = intent.getStringExtra(EXTRA_KIND)
                 if (kind == null) {
-                    finishChannelWithNotice("Não foi possível abrir o canal.")
+                    failStartWithNotice("Não foi possível abrir o canal.")
                 } else {
                     startChannel(kind, intent)
                 }
             }
-            ACTION_LEAVE -> leaveChannel()
+            ACTION_LEAVE -> leaveChannel(intent.getStringExtra(EXTRA_CHANNEL_KEY))
             else -> {
-                // Serviço recriado sem comando (não usamos START_STICKY): não deixa fantasma.
-                if (currentChannel == null) stopSelfSafely()
+                if (slots.isEmpty()) stopSelfSafely()
             }
         }
         return START_NOT_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // App removido dos recentes: mantém o canal e o serviço em primeiro plano ativos.
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
         destroyed = true
-        cleanupChannel()
+        val all = slots.values.toList()
+        slots.clear()
+        all.forEach { cleanupSlot(it) }
+        focusedKey = null
+        releaseRuntimeResources()
         if (inForeground) {
             runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
             inForeground = false
@@ -154,48 +163,122 @@ class RadioService : Service() {
         super.onDestroy()
     }
 
+    private fun focusedSlot(): Slot? = focusedKey?.let { slots[it] } ?: slots.values.lastOrNull()
+
     // ---------- Comandos para a Activity ----------
 
     fun startTalking() {
-        session?.startTalking()
-        autoController?.startTalking()
+        val slot = focusedSlot() ?: return
+        slot.session?.startTalking() ?: slot.autoController?.startTalking()
     }
 
     fun stopTalking() {
-        session?.stopTalking()
-        autoController?.stopTalking()
+        slots.values.forEach { slot ->
+            runCatching { slot.session?.stopTalking() }
+            runCatching { slot.autoController?.stopTalking() }
+        }
     }
 
     fun toggleTalking() {
-        session?.toggleTalking()
-        autoController?.toggleTalking()
+        val slot = focusedSlot() ?: return
+        slot.session?.toggleTalking() ?: slot.autoController?.toggleTalking()
     }
 
     fun setDirectTarget(peerId: Int?) {
-        session?.setDirectTarget(peerId)
-        autoController?.setDirectTarget(peerId)
+        val slot = focusedSlot() ?: return
+        slot.session?.setDirectTarget(peerId) ?: slot.autoController?.setDirectTarget(peerId)
     }
 
-    fun leaveChannel() {
-        cleanupChannel()
-        currentChannel = null
-        stopForegroundAndSelf()
-        _state.value = RadioState(channel = null)
+    fun selectChannel(key: String?) {
+        if (key == null || slots[key] == null) return
+        if (focusedKey == key) return
+        stopTalking()
+        focusedKey = key
+        applyPlaybackMutes()
+        publishState()
     }
 
-    // ---------- Abertura de canais ----------
+    fun leaveChannel(key: String? = null) {
+        val target = key ?: focusedKey ?: return
+        val slot = slots.remove(target) ?: return
+        cleanupSlot(slot)
+        if (slots.isEmpty()) {
+            focusedKey = null
+            releaseRuntimeResources()
+            stopForegroundAndSelf()
+            _state.value = RadioState()
+            return
+        }
+        if (focusedKey == target) focusedKey = slots.keys.last()
+        applyPlaybackMutes()
+        publishState()
+    }
+
+    private fun applyPlaybackMutes() {
+        slots.values.forEach { slot ->
+            val muted = audioSilenced || slot.key != focusedKey
+            runCatching { slot.session?.setPlaybackMuted(muted) }
+            runCatching { slot.autoController?.setPlaybackMuted(muted) }
+        }
+    }
+
+    // ---------- Abertura de canais (adiciona sala, não encerra as demais) ----------
 
     private fun newScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private fun focusExisting(key: String): Boolean {
+        val slot = slots[key] ?: return false
+        if (focusedKey != key) {
+            stopTalking()
+            focusedKey = key
+            applyPlaybackMutes()
+            publishState(clearNotice = true)
+        }
+        return true
+    }
+
+    private fun createSlot(key: String, scope: CoroutineScope, initial: ChannelUiState): Slot {
+        val first = slots.isEmpty()
+        val slot = Slot(key, scope, initial.copy(key = key))
+        stopTalking()
+        slots[key] = slot
+        focusedKey = key
+        if (first) acquireRuntimeResources()
+        _state.update { it.copy(endNotice = null) }
+        return slot
+    }
+
+    private fun showNewSlot(slot: Slot) {
+        val focused = slot.info
+        _state.update {
+            it.copy(
+                channel = focused,
+                channels = slots.values.map { s -> s.info },
+                focusedKey = focusedKey,
+                endNotice = null,
+            )
+        }
+        if (!inForeground) promoteToForeground(focused) else forceUpdateNotification(focused)
+        applyPlaybackMutes()
+    }
+
     private fun startChannel(kind: String, intent: Intent) {
-        cleanupChannel()
         val name = Validation.sanitizeName(intent.getStringExtra(EXTRA_NAME), Validation.MAX_NAME_LENGTH, "Meu celular")
+        val scope = newScope()
         when (kind) {
             KIND_AUTO -> {
                 val code = intent.getStringExtra(EXTRA_ROOM)?.takeIf { Validation.isValidRoom(it) }
                 val url = ServerUrl.check(intent.getStringExtra(EXTRA_URL), BuildConfig.DEBUG).url
-                val scope = newScope()
-                sessionScope = scope
+                val key = "auto:${code ?: "open"}"
+                if (focusExisting(key)) return
+                val initial = ChannelUiState(
+                    mode = Mode.AUTO,
+                    room = code,
+                    session = SessionState(myName = name),
+                    key = key,
+                    autoManaged = true,
+                )
+                val slot = createSlot(key, scope, initial)
                 val node = Prefs(applicationContext).node
                 val controller = AutoController(
                     context = applicationContext,
@@ -203,14 +286,11 @@ class RadioService : Service() {
                     node = node,
                     code = code,
                     serverUrl = url,
-                    onChannelUpdate = { ch -> onAutoChannel(scope, ch) },
+                    onChannelUpdate = { ch -> onSlotAutoChannel(slot, ch) },
                 )
-                autoController = controller
-                acquireRuntimeResources(Mode.AUTO)
-                val initial = controller.initialChannel()
-                currentChannel = initial
-                _state.update { it.copy(channel = initial, endNotice = null) }
-                if (!inForeground) promoteToForeground(initial) else forceUpdateNotification(initial)
+                slot.autoController = controller
+                slot.info = controller.initialChannel().copy(key = key)
+                showNewSlot(slot)
                 controller.start()
             }
 
@@ -218,17 +298,22 @@ class RadioService : Service() {
                 val room = intent.getStringExtra(EXTRA_ROOM)
                 val url = ServerUrl.normalize(intent.getStringExtra(EXTRA_URL))
                 if (!Validation.isValidRoom(room) || url == null) {
-                    finishChannelWithNotice("Não foi possível abrir o canal.")
+                    failStartWithNotice("Não foi possível abrir o canal.")
                     return
                 }
-                val scope = newScope()
-                val info = ChannelUiState(mode = Mode.INTERNET, isHost = false, room = room)
+                val key = "internet:$room"
+                if (focusExisting(key)) return
+                val info = ChannelUiState(mode = Mode.INTERNET, isHost = false, room = room, key = key)
                 val config = SessionConfig(Mode.INTERNET, name, room, Validation.newClientId(), isHost = false)
-                startSession(scope, info, config) { WebSocketTransport(url) }
+                val slot = createSlot(key, scope, info)
+                attachSession(slot, info, config) { WebSocketTransport(url) }
             }
 
             KIND_WIFI_HOST -> {
-                val scope = newScope()
+                val key = "wifi-host"
+                if (focusExisting(key)) return
+                val initial = ChannelUiState(mode = Mode.WIFI, isHost = true, key = key)
+                val slot = createSlot(key, scope, initial)
                 val hub = LocalHub()
                 val pair = LoopbackPair.create()
                 scope.launch(Dispatchers.IO) { runCatching { hub.handle(pair.hubLink) } }
@@ -239,30 +324,26 @@ class RadioService : Service() {
                     context = applicationContext,
                     onFatalError = { message ->
                         scope.launch(Dispatchers.Main.immediate) {
-                            if (scope === sessionScope) finishChannelWithNotice(message)
+                            if (slots[key] === slot) onSlotEnded(slot, message)
                         }
                     },
                 )
-                wifiHost = manager
-                val info = ChannelUiState(mode = Mode.WIFI, isHost = true)
+                slot.wifiHost = manager
                 val config = SessionConfig(Mode.WIFI, name, null, Validation.newClientId(), isHost = true)
-                startSession(scope, info, config) { pair.clientTransport }
+                attachSession(slot, initial, config) { pair.clientTransport }
                 scope.launch {
                     try {
                         val started = manager.start()
-                        // Só atualiza se este ainda é o canal atual (evita corrida com cleanup/novo canal).
-                        if (scope === sessionScope) {
+                        if (slots[key] === slot) {
                             val address = started.ip?.let { "$it:${started.port}" } ?: "porta ${started.port}"
-                            updateChannelInfo { ch ->
+                            updateSlotInfo(slot) { ch ->
                                 if (ch.isHost && ch.mode == Mode.WIFI) ch.copy(hostAddress = address) else ch
                             }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (scope === sessionScope) {
-                            finishChannelWithNotice(e.message ?: "Não foi possível abrir o canal Wi-Fi.")
-                        }
+                        if (slots[key] === slot) onSlotEnded(slot, e.message ?: "Não foi possível abrir o canal Wi-Fi.")
                     }
                 }
             }
@@ -272,23 +353,26 @@ class RadioService : Service() {
                 val port = intent.getIntExtra(EXTRA_PORT, Discovery.DEFAULT_TCP_PORT)
                 val display = intent.getStringExtra(EXTRA_DISPLAY_NAME)
                 if (host.isNullOrBlank() || port !in 1..65535) {
-                    finishChannelWithNotice("Endereço do canal inválido.")
+                    failStartWithNotice("Endereço do canal inválido.")
                     return
                 }
-                val scope = newScope()
+                val key = "wifi-client:$host:$port"
+                if (focusExisting(key)) return
                 val label = display?.takeIf { it.isNotBlank() }?.let { "$it · $host:$port" } ?: "$host:$port"
-                val info = ChannelUiState(mode = Mode.WIFI, isHost = false, partnerName = label)
+                val info = ChannelUiState(mode = Mode.WIFI, isHost = false, partnerName = label, key = key)
                 val config = SessionConfig(Mode.WIFI, name, null, Validation.newClientId(), isHost = false)
-                startSession(scope, info, config) { TcpClientTransport(host, port) }
+                val slot = createSlot(key, scope, info)
+                attachSession(slot, info, config) { TcpClientTransport(host, port) }
             }
 
             KIND_BT_HOST -> {
                 val adapter = getSystemService(BluetoothManager::class.java)?.adapter
                 if (adapter == null) {
-                    finishChannelWithNotice("Este aparelho não tem Bluetooth.")
+                    failStartWithNotice("Este aparelho não tem Bluetooth.")
                     return
                 }
-                val scope = newScope()
+                val key = "bt-host"
+                if (focusExisting(key)) return
                 val hub = LocalHub()
                 val pair = LoopbackPair.create()
                 scope.launch(Dispatchers.IO) { runCatching { hub.handle(pair.hubLink) } }
@@ -298,29 +382,29 @@ class RadioService : Service() {
                     adapter = adapter,
                     onFatalError = { message ->
                         scope.launch(Dispatchers.Main.immediate) {
-                            if (scope === sessionScope) finishChannelWithNotice(message)
+                            if (slots[key] === null) return@launch
+                            slots[key]?.let { s -> if (s.scope === scope) onSlotEnded(s, message) }
                         }
                     },
                 )
-                btHost = manager
                 val deviceName = runCatching { manager.deviceName }.getOrDefault("Radinho")
-                val info = ChannelUiState(mode = Mode.BLUETOOTH, isHost = true, hostName = deviceName)
+                val initial = ChannelUiState(mode = Mode.BLUETOOTH, isHost = true, hostName = deviceName, key = key)
+                val slot = createSlot(key, scope, initial)
+                slot.btHost = manager
                 val config = SessionConfig(Mode.BLUETOOTH, name, null, Validation.newClientId(), isHost = true)
-                startSession(scope, info, config) { pair.clientTransport }
+                attachSession(slot, initial, config) { pair.clientTransport }
                 scope.launch {
                     try {
                         val startedName = manager.start()
-                        if (scope === sessionScope) {
-                            updateChannelInfo { ch ->
+                        if (slots[key] === slot) {
+                            updateSlotInfo(slot) { ch ->
                                 if (ch.isHost && ch.mode == Mode.BLUETOOTH) ch.copy(hostName = startedName) else ch
                             }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (scope === sessionScope) {
-                            finishChannelWithNotice(e.message ?: "Não foi possível abrir o canal Bluetooth.")
-                        }
+                        if (slots[key] === slot) onSlotEnded(slot, e.message ?: "Não foi possível abrir o canal Bluetooth.")
                     }
                 }
             }
@@ -330,7 +414,7 @@ class RadioService : Service() {
                 val deviceName = intent.getStringExtra(EXTRA_DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: "Bluetooth"
                 val adapter = getSystemService(BluetoothManager::class.java)?.adapter
                 if (adapter == null) {
-                    finishChannelWithNotice("Bluetooth indisponível neste aparelho.")
+                    failStartWithNotice("Bluetooth indisponível neste aparelho.")
                     return
                 }
                 val device = try {
@@ -339,96 +423,119 @@ class RadioService : Service() {
                     null
                 }
                 if (device == null) {
-                    finishChannelWithNotice("Não foi possível acessar o aparelho Bluetooth.")
+                    failStartWithNotice("Não foi possível acessar o aparelho Bluetooth.")
                     return
                 }
-                val scope = newScope()
-                val info = ChannelUiState(mode = Mode.BLUETOOTH, isHost = false, partnerName = deviceName, hostName = deviceName)
+                val key = "bt-client:$address"
+                if (focusExisting(key)) return
+                val info = ChannelUiState(mode = Mode.BLUETOOTH, isHost = false, partnerName = deviceName, hostName = deviceName, key = key)
                 val config = SessionConfig(Mode.BLUETOOTH, name, null, Validation.newClientId(), isHost = false)
-                startSession(scope, info, config) { BluetoothClientTransport(device, adapter) }
+                val slot = createSlot(key, scope, info)
+                attachSession(slot, info, config) { BluetoothClientTransport(device, adapter) }
             }
 
-            else -> finishChannelWithNotice("Modo de canal desconhecido.")
+            else -> failStartWithNotice("Modo de canal desconhecido.")
         }
     }
 
-    private fun startSession(
-        scope: CoroutineScope,
+    private fun attachSession(
+        slot: Slot,
         info: ChannelUiState,
         config: SessionConfig,
         transportFactory: () -> ClientTransport,
     ) {
-        sessionScope = scope
-        val initial = info.copy(session = SessionState(myName = config.name))
-        currentChannel = initial
-        _state.update { it.copy(channel = initial, endNotice = null) }
-        acquireRuntimeResources(config.mode)
-        if (!inForeground) {
-            promoteToForeground(initial)
-        } else {
-            forceUpdateNotification(initial)
-        }
+        slot.info = info.copy(key = slot.key, session = SessionState(myName = config.name))
+        showNewSlot(slot)
+        var sessionRef: ChannelSession? = null
         val newSession = ChannelSession(
-            scope = scope,
+            scope = slot.scope,
             transportFactory = transportFactory,
             config = config,
             context = applicationContext,
             onState = { st ->
-                val ch = currentChannel
-                if (ch != null) {
-                    val updated = ch.copy(session = st)
-                    currentChannel = updated
-                    _state.update { it.copy(channel = updated) }
-                    updateNotification(updated)
+                if (slot.session === sessionRef && slots[slot.key] === slot) {
+                    slot.info = slot.info.copy(session = st)
+                    publishState()
                 }
             },
             onEnded = { message ->
-                if (scope === sessionScope) finishChannelWithNotice(message)
+                if (slot.session === sessionRef) onSlotEnded(slot, message)
             },
         )
-        session = newSession
+        sessionRef = newSession
+        slot.session = newSession
+        applyPlaybackMutes()
         newSession.start()
     }
 
-    private fun onAutoChannel(scope: CoroutineScope, channel: ChannelUiState) {
-        if (scope !== sessionScope) return
-        currentChannel = channel
-        _state.update { it.copy(channel = channel) }
-        updateNotification(channel)
+    private fun onSlotAutoChannel(slot: Slot, channel: ChannelUiState) {
+        if (slots[slot.key] !== slot) return
+        slot.info = channel.copy(key = slot.key)
+        publishState()
     }
 
-    private fun updateChannelInfo(transform: (ChannelUiState) -> ChannelUiState) {
-        val ch = currentChannel ?: return
-        val updated = transform(ch)
-        if (updated == ch) return
-        currentChannel = updated
-        _state.update { it.copy(channel = updated) }
-        updateNotification(updated)
+    private fun updateSlotInfo(slot: Slot, transform: (ChannelUiState) -> ChannelUiState) {
+        if (slots[slot.key] !== slot) return
+        val updated = transform(slot.info)
+        if (updated == slot.info) return
+        slot.info = updated
+        publishState()
     }
 
-    private fun cleanupChannel() {
-        val s = session
-        session = null
+    private fun cleanupSlot(slot: Slot) {
+        val s = slot.session
+        slot.session = null
         runCatching { s?.close() }
-        val auto = autoController
-        autoController = null
+        val auto = slot.autoController
+        slot.autoController = null
         runCatching { auto?.stop() }
-        val scope = sessionScope
-        sessionScope = null
-        runCatching { wifiHost?.stop() }
-        wifiHost = null
-        runCatching { btHost?.stop() }
-        btHost = null
-        scope?.cancel()
-        releaseRuntimeResources()
+        runCatching { slot.wifiHost?.stop() }
+        slot.wifiHost = null
+        runCatching { slot.btHost?.stop() }
+        slot.btHost = null
+        slot.scope.cancel()
     }
 
-    private fun finishChannelWithNotice(message: String) {
-        cleanupChannel()
-        currentChannel = null
+    private fun onSlotEnded(slot: Slot, message: String?) {
+        if (slots[slot.key] !== slot) return
+        slots.remove(slot.key)
+        cleanupSlot(slot)
         noticeCounter++
-        stopForegroundAndSelf()
-        _state.update { RadioState(channel = null, endNotice = message, endNoticeId = noticeCounter) }
+        if (slots.isEmpty()) {
+            focusedKey = null
+            releaseRuntimeResources()
+            stopForegroundAndSelf()
+            _state.value = RadioState(channel = null, channels = emptyList(), focusedKey = null, endNotice = message, endNoticeId = noticeCounter)
+            return
+        }
+        if (focusedKey == slot.key) focusedKey = slots.keys.last()
+        applyPlaybackMutes()
+        publishState()
+        _state.update { it.copy(endNotice = message, endNoticeId = noticeCounter) }
+    }
+
+    private fun publishState(clearNotice: Boolean = false) {
+        val channels = slots.values.map { it.info }
+        val focused = focusedSlot()?.info ?: channels.lastOrNull()
+        _state.update {
+            it.copy(
+                channel = focused,
+                channels = channels,
+                focusedKey = focused?.key,
+                endNotice = if (clearNotice) null else it.endNotice,
+            )
+        }
+        if (focused != null) updateNotification(focused)
+    }
+
+    private fun failStartWithNotice(message: String) {
+        noticeCounter++
+        if (slots.isEmpty()) {
+            stopForegroundAndSelf()
+            _state.value = RadioState(channel = null, channels = emptyList(), focusedKey = null, endNotice = message, endNoticeId = noticeCounter)
+        } else {
+            _state.update { it.copy(endNotice = message, endNoticeId = noticeCounter) }
+        }
     }
 
     private fun stopForegroundAndSelf() {
@@ -447,28 +554,27 @@ class RadioService : Service() {
 
     // ---------- Recursos de execução em segundo plano ----------
 
-    private fun acquireRuntimeResources(mode: Mode) {
+    private fun acquireRuntimeResources() {
+        if (wakeLock != null || audioFocusRequest != null) return
         try {
             val pm = getSystemService(PowerManager::class.java)
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
                 setReferenceCounted(false)
-                // Salvaguarda de 12 h; o release normal acontece no cleanupChannel.
+                // Salvaguarda de 12 h; o release normal acontece ao sair da última sala.
                 acquire(WAKE_LOCK_TIMEOUT_MS)
             }
         } catch (_: Exception) {
             wakeLock = null
         }
-        if (mode == Mode.WIFI || mode == Mode.AUTO) {
-            try {
-                val wm = applicationContext.getSystemService(WifiManager::class.java)
-                @Suppress("DEPRECATION")
-                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, WIFI_LOCK_TAG).apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-            } catch (_: Exception) {
-                wifiLock = null
+        try {
+            val wm = applicationContext.getSystemService(WifiManager::class.java)
+            @Suppress("DEPRECATION")
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, WIFI_LOCK_TAG).apply {
+                setReferenceCounted(false)
+                acquire()
             }
+        } catch (_: Exception) {
+            wifiLock = null
         }
         try {
             val am = getSystemService(AudioManager::class.java)
@@ -535,7 +641,7 @@ class RadioService : Service() {
     }
 
     private fun promoteToForeground(channel: ChannelUiState?) {
-        val target = channel ?: currentChannel
+        val target = channel ?: focusedSlot()?.info
         val notification = buildNotification(target)
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundTypes())
@@ -641,6 +747,7 @@ class RadioService : Service() {
         private const val EXTRA_DISPLAY_NAME = "display_name"
         private const val EXTRA_ADDRESS = "address"
         private const val EXTRA_DEVICE_NAME = "device_name"
+        private const val EXTRA_CHANNEL_KEY = "channel_key"
 
         private const val KIND_AUTO = "auto"
         private const val KIND_INTERNET = "internet"

@@ -289,6 +289,10 @@ troca de transporte faz uma reconexão breve e explícita (“Trocando para…�
   isola a sala em Wi‑Fi local/Bluetooth e no fallback Internet; no modo
   Internet, a sala é isolada no relay. Cada código é uma sala independente no
   mesmo relay (até 8 participantes por sala, várias salas simultâneas).
+- O app pode manter **várias salas ativas simultaneamente** (uma sessão por
+  sala, cada uma com seu próprio `hello`/`welcome` e `dm`); a sala em foco usa o
+  PTT e reproduz áudio, enquanto as demais continuam conectadas com o áudio
+  silenciado localmente e indicador de fala nas abas.
 - Se o transporte local cair, volta ao próximo disponível (Bluetooth ou
   Internet) e retoma a busca local. Se não houver servidor nem par local, o
   canal fica em “Procurando alguém por perto…”, com o PTT desabilitado, sem

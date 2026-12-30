@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.IBinder
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,10 +44,15 @@ import kotlinx.coroutines.launch
 class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
 
+    private val onlineNow = hasInternet()
+    private val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
     private val _ui = MutableStateFlow(
         UiState(
             screen = Screen.HOME,
-            mode = Mode.AUTO,
+            mode = if (onlineNow) Mode.INTERNET else Mode.AUTO,
+            online = onlineNow,
             name = prefs.name.take(Prefs.MAX_UI_NAME),
             serverUrl = RelayConfig.effectiveServer(prefs),
             tapToTalk = prefs.tapToTalk,
@@ -82,6 +90,42 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         bindIfRunning()
+        watchConnectivity()
+    }
+
+    private fun hasInternet(): Boolean = try {
+        val cm = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        val network = cm?.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun watchConnectivity() {
+        val cm = connectivity ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun refresh() {
+                val online = hasInternet()
+                _ui.update { ui ->
+                    if (ui.online == online) ui
+                    else {
+                        val mode = when {
+                            online -> Mode.INTERNET
+                            ui.mode == Mode.INTERNET -> Mode.AUTO
+                            else -> ui.mode
+                        }
+                        ui.copy(online = online, mode = mode)
+                    }
+                }
+            }
+            override fun onAvailable(network: Network) = refresh()
+            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refresh()
+        }
+        networkCallback = callback
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
     }
 
     // ---------- Serviço ----------
@@ -115,14 +159,19 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private fun onRadioState(radio: RadioState) {
         if (radio.endNoticeId != lastNoticeId) {
             lastNoticeId = radio.endNoticeId
-            if (radio.channel == null && !radio.endNotice.isNullOrBlank()) {
+            if (!radio.endNotice.isNullOrBlank()) {
                 _events.tryEmit(radio.endNotice)
             }
         }
         _ui.update { ui ->
-            val decision = ChannelUiPolicy.afterRadioState(ui.screen, ui.minimized, radio.channel != null)
+            val channels = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
+            val focused = radio.channel
+                ?: channels.firstOrNull { it.key == radio.focusedKey }
+                ?: channels.firstOrNull()
+            val decision = ChannelUiPolicy.afterRadioState(ui.screen, ui.minimized, channels.isNotEmpty())
             ui.copy(
-                channel = radio.channel,
+                channel = focused,
+                channels = channels,
                 screen = decision.screen,
                 minimized = decision.minimized,
             )
@@ -276,7 +325,12 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             showEvent("Não foi possível iniciar o canal. Tente novamente.")
             return
         }
-        _ui.update { it.copy(minimized = false) }
+        _ui.update {
+            it.copy(
+                minimized = false,
+                screen = if (it.channels.isNotEmpty() && it.screen == Screen.HOME) Screen.CHANNEL else it.screen,
+            )
+        }
         if (binder == null) bindForChannel()
     }
 
@@ -389,30 +443,58 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(screen = decision.screen, minimized = decision.minimized) }
     }
 
-    /** Volta para a tela do canal ativo (banner ou notificação). */
-    fun openChannel() {
-        if (_ui.value.channel == null) return
+    /** Volta para a tela do canal ativo, opcionalmente focando a sala [key] (aba/banner). */
+    fun openChannel(key: String? = null) {
+        if (key != null) {
+            binder?.selectChannel(key)
+        }
+        val target = key?.let { k -> _ui.value.channels.firstOrNull { it.key == k } } ?: _ui.value.channel ?: return
         val decision = ChannelUiPolicy.afterReturnToChannel()
-        _ui.update { it.copy(screen = decision.screen, minimized = decision.minimized) }
+        _ui.update { ui ->
+            ui.copy(
+                channel = target,
+                screen = decision.screen,
+                minimized = decision.minimized,
+            )
+        }
     }
 
     fun openChannelFromNotification() = openChannel()
 
-    /** Encerra o canal de verdade (botão "Encerrar" / ação "Sair" da notificação). */
-    fun leaveChannel() {
+    /** Foca uma aba de sala ativa sem encerrar as demais. */
+    fun selectActiveChannel(key: String) {
+        val target = _ui.value.channels.firstOrNull { it.key == key } ?: return
+        binder?.selectChannel(key)
+        _ui.update { it.copy(channel = target, screen = Screen.CHANNEL, minimized = false) }
+    }
+
+    /** Encerra a sala [key] (ou a sala em foco) sem encerrar as outras. */
+    fun leaveChannel(key: String? = null) {
+        val targetKey = key ?: _ui.value.channel?.key
         val b = binder
         if (b != null) {
-            b.leaveChannel()
+            b.leaveChannel(targetKey)
         } else if (!RadioService.requestLeave(getApplication())) {
             showEvent("Não foi possível encerrar o canal. Tente pela notificação.")
+            return
         }
         _ui.update { ui ->
-            if (ui.channel == null) ui
-            else ui.copy(
-                channel = null,
-                screen = if (ui.screen == Screen.CHANNEL) Screen.HOME else ui.screen,
-                minimized = false,
-            )
+            val remaining = if (targetKey == null) ui.channels.filterNot { it.key == ui.channel?.key }
+            else ui.channels.filterNot { it.key == targetKey }
+            val next = remaining.lastOrNull()
+            if (next == null) {
+                ui.copy(
+                    channel = null,
+                    channels = emptyList(),
+                    screen = if (ui.screen == Screen.CHANNEL) Screen.HOME else ui.screen,
+                    minimized = false,
+                )
+            } else {
+                ui.copy(
+                    channel = if (ui.channel?.key == targetKey || ui.channel?.key == null) next else ui.channel,
+                    channels = remaining,
+                )
+            }
         }
     }
 
@@ -528,6 +610,8 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         // Não encerra o canal: apenas solta a ligação com o serviço em primeiro plano.
         discoveryJob?.cancel()
         cancelServerTest()
+        networkCallback?.let { runCatching { connectivity?.unregisterNetworkCallback(it) } }
+        networkCallback = null
         unbindService()
         super.onCleared()
     }

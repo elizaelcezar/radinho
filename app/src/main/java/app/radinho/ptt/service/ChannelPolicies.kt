@@ -7,7 +7,11 @@ import app.radinho.ptt.ui.Screen
 
 /** Estado publicado pelo serviço em primeiro plano para a Activity/ViewModel. */
 data class RadioState(
+    /** Sala em foco (a que aparece na tela do canal e recebe o PTT). */
     val channel: ChannelUiState? = null,
+    /** Todas as salas ativas simultaneamente. */
+    val channels: List<ChannelUiState> = emptyList(),
+    val focusedKey: String? = null,
     val endNotice: String? = null,
     val endNoticeId: Long = 0L,
 )

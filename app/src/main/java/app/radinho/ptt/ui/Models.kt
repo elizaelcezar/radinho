@@ -36,6 +36,8 @@ data class SessionState(
 }
 
 data class ChannelUiState(
+    /** Identificador estável da sala ativa (para abas e comandos no serviço). */
+    val key: String = "",
     val mode: Mode,
     val isHost: Boolean = false,
     val room: String? = null,
@@ -60,6 +62,23 @@ data class ChannelUiState(
     /** Nome do participante escolhido para áudio privado (null = sala toda). */
     val directTargetName: String?
         get() = session.directTarget?.name
+
+    /** Rótulo curto da aba da sala. */
+    val tabLabel: String
+        get() = when (mode) {
+            Mode.INTERNET -> room?.takeIf { it.length == 6 } ?: "Internet"
+            Mode.AUTO -> {
+                val r = room?.let { " $it" }.orEmpty()
+                when (transport) {
+                    Mode.WIFI -> "Wi-Fi$r"
+                    Mode.BLUETOOTH -> "BT$r"
+                    Mode.INTERNET -> "Internet$r"
+                    else -> "Auto$r"
+                }
+            }
+            Mode.WIFI -> "Wi-Fi"
+            Mode.BLUETOOTH -> "Bluetooth"
+        }
 
     /** Resumo curto para banner/notificação, ex. "Internet · Canal 123456". */
     val shortLabel: String
@@ -103,6 +122,10 @@ data class UiState(
     /** Salas criadas/entradas pelo usuário (código + modo de criação), persistentes no aparelho. */
     val savedRooms: List<SavedRoom> = emptyList(),
     val channel: ChannelUiState? = null,
+    /** Todas as salas ativas simultaneamente (em foco e em segundo plano). */
+    val channels: List<ChannelUiState> = emptyList(),
+    /** Conexão de internet disponível no aparelho (define o modo padrão). */
+    val online: Boolean = true,
     /** Canal ativo minimizado: tela inicial mostra o banner "Canal ativo em segundo plano". */
     val minimized: Boolean = false,
     val discovery: DiscoveryUi = DiscoveryUi(),

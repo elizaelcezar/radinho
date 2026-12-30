@@ -1,6 +1,7 @@
 package app.radinho.ptt.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -22,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +50,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -98,6 +102,8 @@ import app.radinho.ptt.ui.theme.Mint
 import app.radinho.ptt.ui.theme.MintSoft
 import app.radinho.ptt.ui.theme.Orange
 import app.radinho.ptt.ui.theme.OrangeSoft
+import app.radinho.ptt.ui.theme.PrivateBlue
+import app.radinho.ptt.ui.theme.PrivateBlueSoft
 import app.radinho.ptt.ui.theme.OutlineDark
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
@@ -105,6 +111,7 @@ import app.radinho.ptt.ui.theme.Surface2
 @Composable
 fun ChannelScreen(
     channel: ChannelUiState,
+    channels: List<ChannelUiState>,
     tapToTalk: Boolean,
     onMinimize: () -> Unit,
     onEndChannel: () -> Unit,
@@ -112,6 +119,7 @@ fun ChannelScreen(
     onPressEnd: () -> Unit,
     onToggle: () -> Unit,
     onSelectDirectTarget: (Int?) -> Unit,
+    onSelectChannel: (String) -> Unit,
     onCopy: (text: String, message: String) -> Unit,
 ) {
     val session = channel.session
@@ -201,6 +209,12 @@ fun ChannelScreen(
                 }
             }
 
+            if (channels.size > 1) {
+                Spacer(Modifier.height(8.dp))
+                ChannelTabs(channels = channels, selectedKey = channel.key, onSelect = onSelectChannel)
+                Spacer(Modifier.height(2.dp))
+            }
+
             // Enquanto o Automático procura alguém, não mostra chip de si mesmo nem "1/8".
             if (channel.mode == Mode.AUTO && channel.transport == null) {
                 Spacer(Modifier.height(4.dp))
@@ -282,6 +296,9 @@ fun ChannelScreen(
 @Composable
 private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
     val session = channel.session
+    val privateMode = channel.directTargetName != null
+    val privateName = channel.directTargetName
+    val accent = if (privateMode) PrivateBlue else Orange
     val autoSearching = channel.mode == Mode.AUTO && channel.transport == null && channel.autoStatus == null
     val autoTransportSub = when (channel.transport) {
         Mode.WIFI -> "Wi-Fi local"
@@ -295,13 +312,13 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
         session.reconnecting -> "Tentando reconectar…"
         session.phase == ChannelPhase.CONNECTING -> "Conectando…"
         session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
-        session.transmitting -> channel.directTargetName?.let { "Falando com $it" } ?: "Transmitindo…"
+        session.transmitting -> privateName?.let { "Falando só com $it" } ?: "Falando para todos"
         session.receiving && session.receivingDirect ->
             channel.remoteSpeakerName?.let { "$it está falando em privado" } ?: "Alguém está falando em privado"
-        session.receiving -> channel.remoteSpeakerName?.let { "$it está falando" } ?: "Alguém está falando"
-        channel.directTargetName != null -> "Privado para ${channel.directTargetName}"
-        tapToTalk -> "Toque para falar"
-        else -> "Segure para falar"
+        session.receiving -> channel.remoteSpeakerName?.let { "$it está falando para a sala" } ?: "Alguém está falando para a sala"
+        privateName != null -> "Privado para $privateName"
+        tapToTalk -> "Toque para falar para todos"
+        else -> "Segure para falar para todos"
     }
     val sub = when {
         channel.autoStatus != null -> autoTransportSub
@@ -314,17 +331,37 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
             channel.mode == Mode.AUTO -> autoTransportSub
             else -> "A outra pessoa entra pelo mesmo modo"
         }
-        session.transmitting -> if (tapToTalk) "Toque para parar" else "Solte para parar"
+        session.transmitting -> when {
+            privateName != null -> "Só $privateName está ouvindo — modo privado"
+            tapToTalk -> "Toque na sala toda — todos estão ouvindo"
+            else -> "Solte para parar — todos na sala estão ouvindo"
+        }
         session.receiving && session.receivingDirect -> "Áudio privado recebido"
-        session.receiving -> "Recebendo áudio"
-        channel.directTargetName != null -> "Só ${channel.directTargetName} vai ouvir"
+        session.receiving -> "Recebendo áudio para a sala"
+        privateName != null -> "Toque em \"Todos\" para voltar a falar com a sala"
         tapToTalk -> "Um toque para começar, outro para parar"
         else -> "Mantenha pressionado enquanto fala"
     }
     val color = when {
-        session.transmitting -> Orange
+        session.transmitting -> if (privateMode) PrivateBlue else Orange
         session.receiving -> Mint
         else -> Cream
+    }
+    val pillColor by animateColorAsState(
+        targetValue = if (privateMode) PrivateBlueSoft else OrangeSoft,
+        animationSpec = tween(180),
+        label = "modePillColor",
+    )
+    val pillBorder by animateColorAsState(
+        targetValue = if (privateMode) PrivateBlue else Orange,
+        animationSpec = tween(180),
+        label = "modePillBorder",
+    )
+    val pillText = when {
+        session.transmitting && privateName != null -> "FALANDO EM PRIVADO · SÓ $privateName OUVE"
+        session.transmitting -> "FALANDO PARA TODOS"
+        privateName != null -> "MODO PRIVADO · SÓ $privateName OUVE"
+        else -> "MODO SALA · TODOS OUVEM"
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -332,6 +369,37 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = pillColor,
+            border = BorderStroke(1.5.dp, pillBorder),
+            modifier = Modifier.semantics {
+                contentDescription = if (privateMode) "Modo privado ativo" else "Modo para todos ativo"
+            },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (privateMode) Icons.Rounded.Lock else Icons.Rounded.Groups,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = pillText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         AnimatedContent(
             targetState = status,
             transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(100)) },
@@ -363,6 +431,98 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
         }
     }
 }
+@Composable
+private fun ChannelTabs(
+    channels: List<ChannelUiState>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        channels.forEach { ch ->
+            val active = ch.key == selectedKey
+            val speaking = ch.session.receiving || ch.session.transmitting
+            val pulse by rememberInfiniteTransition(label = "tabPulse").animateFloat(
+                initialValue = 1f,
+                targetValue = if (speaking) 1.35f else 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(520, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "tabDot",
+            )
+            val bg by animateColorAsState(
+                targetValue = when {
+                    speaking -> MintSoft
+                    active -> OrangeSoft
+                    else -> Surface1
+                },
+                animationSpec = tween(180),
+                label = "tabBg",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = when {
+                    speaking -> Mint
+                    active -> Orange
+                    else -> OutlineDark
+                },
+                animationSpec = tween(180),
+                label = "tabBorder",
+            )
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Tab) { onSelect(ch.key) }
+                    .semantics {
+                        contentDescription = "Sala ${ch.tabLabel}" +
+                            if (speaking) ", alguém falando agora" else ""
+                        stateDescription = if (active) "Selecionada" else "Não selecionada"
+                    },
+                shape = RoundedCornerShape(50),
+                color = bg,
+                border = BorderStroke(if (active || speaking) 1.5.dp else 1.dp, borderColor),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .graphicsLayer {
+                                scaleX = if (speaking) pulse else 1f
+                                scaleY = if (speaking) pulse else 1f
+                            }
+                            .background(
+                                when {
+                                    speaking -> Mint
+                                    active -> Orange
+                                    else -> CreamMuted
+                                },
+                                CircleShape,
+                            )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = ch.tabLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when {
+                            speaking -> Mint
+                            active -> Orange
+                            else -> Cream
+                        },
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -370,86 +530,207 @@ private fun PeersFlow(channel: ChannelUiState, onSelectDirectTarget: (Int?) -> U
     val session = channel.session
     val peers = channel.peers.ifEmpty { listOf(PeerInfo(session.myId, session.myName)) }
     val selectedTarget = session.directTargetId
+    val allSelected = selectedTarget == null
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (selectedTarget != null) {
-            val clearModifier = Modifier.clickable(role = Role.Button) { onSelectDirectTarget(null) }
-            Surface(
-                modifier = clearModifier,
-                shape = RoundedCornerShape(50),
-                color = OrangeSoft,
-                border = BorderStroke(1.dp, Orange),
+        // Atalho permanente para a sala toda: deixa explícito o modo "Todos".
+        val todosScale by animateFloatAsState(
+            targetValue = if (allSelected) 1.05f else 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            label = "todosScale",
+        )
+        val todosColor by animateColorAsState(
+            targetValue = if (allSelected) OrangeSoft else Surface1,
+            animationSpec = tween(180),
+            label = "todosColor",
+        )
+        val todosBorder by animateColorAsState(
+            targetValue = if (allSelected) Orange else OutlineDark,
+            animationSpec = tween(180),
+            label = "todosBorder",
+        )
+        Surface(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = todosScale
+                    scaleY = todosScale
+                }
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(role = Role.Button) { onSelectDirectTarget(null) }
+                .semantics {
+                    contentDescription = "Falar para todos na sala"
+                    stateDescription = if (allSelected) "Selecionado" else "Não selecionado"
+                },
+            shape = RoundedCornerShape(20.dp),
+            color = todosColor,
+            border = BorderStroke(if (allSelected) 2.dp else 1.dp, todosBorder),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Todos",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Orange,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                Icon(
+                    imageVector = Icons.Rounded.Groups,
+                    contentDescription = null,
+                    tint = if (allSelected) Orange else CreamMuted,
+                    modifier = Modifier.size(22.dp),
                 )
-            }
-        }
-        peers.forEach { peer ->
-            val isSelf = peer.id == session.myId
-            val speaking = session.receiving && session.remoteSpeakerId == peer.id
-            val direct = !isSelf && selectedTarget == peer.id
-            val chipModifier = if (isSelf) {
-                Modifier
-            } else {
-                Modifier.clickable(role = Role.Button) {
-                    onSelectDirectTarget(if (direct) null else peer.id)
+                Spacer(Modifier.width(9.dp))
+                Column {
+                    Text(
+                        text = "Todos",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (allSelected) Orange else Cream,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "falar para a sala",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (allSelected) Orange else CreamMuted,
+                        maxLines = 1,
+                    )
                 }
             }
-            Surface(
-                modifier = chipModifier,
-                shape = RoundedCornerShape(50),
-                color = when {
+        }
+
+        peers.forEach { peer ->
+            val isSelf = peer.id == session.myId
+            val speaking = (session.receiving && session.remoteSpeakerId == peer.id) ||
+                (isSelf && session.transmitting)
+            val direct = !isSelf && selectedTarget == peer.id
+            val pulse by rememberInfiniteTransition(label = "peerPulse").animateFloat(
+                initialValue = 1f,
+                targetValue = if (speaking) 1.07f else 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(560, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "peerPulseAnim",
+            )
+            val selectScale by animateFloatAsState(
+                targetValue = if (direct) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "peerSelectScale",
+            )
+            val bg by animateColorAsState(
+                targetValue = when {
                     speaking -> MintSoft
-                    direct -> OrangeSoft
+                    direct -> PrivateBlueSoft
                     isSelf -> Surface2
                     else -> Surface1
                 },
-                border = BorderStroke(
-                    1.dp,
-                    when {
-                        speaking -> Mint
-                        direct -> Orange
-                        else -> OutlineDark
+                animationSpec = tween(180),
+                label = "peerBg",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = when {
+                    speaking -> Mint
+                    direct -> PrivateBlue
+                    else -> OutlineDark
+                },
+                animationSpec = tween(180),
+                label = "peerBorder",
+            )
+            val accent = when {
+                speaking -> Mint
+                direct -> PrivateBlue
+                isSelf -> Orange
+                else -> Cream
+            }
+            val chipModifier = if (isSelf) {
+                Modifier
+            } else {
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(role = Role.Button) {
+                        onSelectDirectTarget(if (direct) null else peer.id)
+                    }
+            }
+            Surface(
+                modifier = chipModifier
+                    .graphicsLayer {
+                        val s = if (speaking) pulse else selectScale
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .semantics {
+                        contentDescription = when {
+                            isSelf -> "${peer.name}, você"
+                            direct -> "${peer.name}, privado selecionado"
+                            else -> "Falar em privado com ${peer.name}"
+                        }
+                        if (!isSelf) stateDescription = if (direct) "Selecionado" else "Não selecionado"
                     },
-                ),
+                shape = RoundedCornerShape(20.dp),
+                color = bg,
+                border = BorderStroke(if (direct || speaking) 2.dp else 1.dp, borderColor),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Dot(
-                        color = when {
-                            speaking -> Mint
-                            direct -> Orange
-                            isSelf -> Orange
-                            else -> CreamMuted
-                        },
-                        size = 7.dp,
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        text = when {
-                            isSelf -> "${peer.name} · você"
-                            direct -> "${peer.name} · privado"
-                            else -> peer.name
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            speaking -> Mint
-                            direct -> Orange
-                            else -> Cream
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(
+                                when {
+                                    speaking -> Mint.copy(alpha = 0.22f)
+                                    direct -> PrivateBlue.copy(alpha = 0.22f)
+                                    isSelf -> OrangeSoft
+                                    else -> Surface2
+                                },
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = peer.name.trim().take(1).uppercase().ifEmpty { "?" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = accent,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = peer.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (direct) {
+                                Spacer(Modifier.width(5.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = PrivateBlue,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = when {
+                                isSelf -> if (speaking) "Você está falando" else "Você"
+                                direct -> "Privado"
+                                speaking -> "Falando agora"
+                                else -> "Tocar para privado"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = when {
+                                speaking -> Mint
+                                direct -> PrivateBlue
+                                else -> CreamMuted
+                            },
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -458,12 +739,11 @@ private fun PeersFlow(channel: ChannelUiState, onSelectDirectTarget: (Int?) -> U
                 text = "${peers.size}/8",
                 style = MaterialTheme.typography.bodySmall,
                 color = CreamMuted,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
             )
         }
     }
 }
-
 @Composable
 private fun PttButton(
     channel: ChannelUiState,
@@ -477,6 +757,10 @@ private fun PttButton(
     val transmitting = session.transmitting
     val receiving = session.receiving
     val phase = session.phase
+    val privateMode = channel.directTargetName != null
+    val privateName = channel.directTargetName
+    val accent = if (privateMode) PrivateBlue else Orange
+    val accentSoft = if (privateMode) PrivateBlueSoft else OrangeSoft
     val interactive = transmitting || (phase == ChannelPhase.ACTIVE && !receiving)
     val ringArea = pttSize + 64.dp
 
@@ -493,38 +777,40 @@ private fun PttButton(
     val currentEnd by rememberUpdatedState(onPressEnd)
     val currentToggle by rememberUpdatedState(onToggle)
 
-    val activeColor = if (receiving) Mint else Orange
+    val activeColor = if (receiving) Mint else accent
 
     val icon = when {
-        transmitting -> Icons.Rounded.Mic
+        transmitting -> if (privateMode) Icons.Rounded.Lock else Icons.Rounded.Mic
         receiving -> Icons.Rounded.GraphicEq
         !interactive -> Icons.Rounded.Lock
+        privateMode -> Icons.Rounded.Lock
         else -> Icons.Rounded.Mic
     }
     val innerLabel = when {
-        transmitting -> "Falando"
+        transmitting -> if (privateMode) "Privado" else "Falando"
         receiving -> "Recebendo"
         session.reconnecting -> "Reconectando"
         phase == ChannelPhase.CONNECTING -> "Conectando"
         phase == ChannelPhase.WAITING -> "Aguardando"
+        privateMode -> "Privado"
         else -> "Falar"
     }
     val contentColor = when {
         transmitting -> Bg
         receiving -> Mint
-        interactive -> Orange
+        interactive -> accent
         else -> CreamMuted
     }
     val containerColor = when {
-        transmitting -> Orange
+        transmitting -> accent
         receiving -> MintSoft
-        interactive -> OrangeSoft
+        interactive -> accentSoft
         else -> Surface1
     }
     val borderColor = when {
-        transmitting -> Orange
+        transmitting -> accent
         receiving -> Mint
-        interactive -> Orange.copy(alpha = 0.7f)
+        interactive -> accent.copy(alpha = 0.7f)
         else -> OutlineDark
     }
     val description = buildString {
@@ -536,21 +822,30 @@ private fun PttButton(
             }
         )
         when {
-            transmitting -> append(" Transmitindo agora.")
+            transmitting && privateMode -> append(" Transmitindo em privado só para $privateName.")
+            transmitting -> append(" Transmitindo para todos na sala.")
             receiving -> append(" Alguém está falando, aguarde.")
             session.reconnecting -> append(" Tentando reconectar.")
             phase != ChannelPhase.ACTIVE -> append(" Aguardando participantes.")
+            privateMode -> append(" Modo privado para $privateName.")
+            else -> append(" Modo para todos na sala.")
         }
     }
     val stateText = when {
-        transmitting -> "Transmitindo"
+        transmitting && privateMode -> "Transmitindo em privado para $privateName"
+        transmitting -> "Transmitindo para todos"
         receiving -> "Recebendo áudio; aguarde"
         session.reconnecting -> "Tentando reconectar"
         phase == ChannelPhase.CONNECTING -> "Conectando"
         phase == ChannelPhase.WAITING -> "Aguardando participantes"
-        else -> "Pronto para falar"
+        privateMode -> "Privado para $privateName"
+        else -> "Pronto para falar para todos"
     }
-    val clickLabel = if (transmitting) "Parar de falar" else "Falar"
+    val clickLabel = when {
+        transmitting -> "Parar de falar"
+        privateMode -> "Falar em privado com $privateName"
+        else -> "Falar para todos"
+    }
 
     Box(Modifier.size(ringArea), contentAlignment = Alignment.Center) {
         // Os anéis só são compostos/animações quando há fala ativa (não roda 60 fps ocioso).

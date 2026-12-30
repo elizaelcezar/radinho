@@ -325,8 +325,8 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             joinSheet = Mode.BLUETOOTH
                         }
                     },
-                    onReturnToChannel = vm::openChannel,
-                    onEndChannel = vm::leaveChannel,
+                    onOpenChannel = { key -> vm.openChannel(key) },
+                    onEndChannel = { key -> vm.leaveChannel(key) },
                     onEnterAuto = { code -> startAutoChannel(code) },
                 )
 
@@ -335,13 +335,15 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     if (channel != null) {
                         ChannelScreen(
                             channel = channel,
+                            channels = state.channels.ifEmpty { listOf(channel) },
                             tapToTalk = state.tapToTalk,
                             onMinimize = vm::minimizeChannel,
-                            onEndChannel = vm::leaveChannel,
+                            onEndChannel = { vm.leaveChannel(channel.key) },
                             onPressStart = vm::startTalking,
                             onPressEnd = vm::stopTalking,
                             onToggle = vm::toggleTalking,
                             onSelectDirectTarget = vm::setDirectTarget,
+                            onSelectChannel = vm::selectActiveChannel,
                             onCopy = { text, message ->
                                 copyToClipboard(context, text, "Radinho")
                                 vm.showEvent(message)

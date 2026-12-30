@@ -39,19 +39,28 @@ reconexão breve e explícita (“Trocando para…”).
   (reforço de graves/presença e corte de região encaixotada) e EQ de reprodução
   + nivelador/limitador suave, com captura em `VOICE_RECOGNITION`. O ganho é
   controlado para não estourar nem levantar chiado no silêncio.
-- **Áudio direto para uma pessoa**: na tela do canal, toque no chip de um
-  participante para falar **só com ele** (áudio `0x03` roteado apenas ao
-  destino); toque em **Todos** para voltar à sala. O destino usa `dm` válido na
-  mesma sala; se a pessoa sair, o envio direto é limpo (nunca cai para
-  broadcast por engano).
-- **Salas separadas e várias salas**: cada código de 6 dígitos é uma sala
+- **Áudio direto para uma pessoa**: na tela do canal, os participantes
+  aparecem em botões maiores e animados; toque em um deles para falar **só com
+  ele** (áudio `0x03` roteado apenas ao destino); toque em **Todos** para voltar
+  à sala. Um selo e o botão de falar deixam explícito quando está “para todos”
+  (laranja) ou “privado” (azul, com cadeado). Se a pessoa sair, o envio direto
+  é limpo (nunca cai para broadcast por engano).
+- **Várias salas ativas ao mesmo tempo**: cada sala fica conectada em uma aba
+  própria na tela do canal; dá para receber de diferentes pessoas, alternar de
+  aba sem encerrar as outras e encerrar só a sala em foco. As salas em segundo
+  plano continuam conectadas, mostram indicador animado quando alguém está
+  falando e ficam com o áudio silenciado até você abrir a aba delas. Na Home,
+  o cartão de salas ativas não esconde mais o painel: você pode criar/entrar em
+  outra sala sem encerrar a atual.
+- **Salas separadas, código + modo**: cada código de 6 dígitos é uma sala
   independente (até 8 pessoas por sala, várias salas ao mesmo tempo no relay).
   No Automático, o código também isola a sala no Wi‑Fi local/Bluetooth. O app
   guarda até 8 salas em **Minhas salas** (cada uma com o modo em que foi
   criada), nunca cria códigos duplicados entre Automático/local/Bluetooth e
-  Internet, e ao selecionar/entrar numa sala já muda para o modo dela (ex.:
-  sala criada no Internet abre no modo Internet; sala criada no Automático
-  abre no Automático, isolando Wi‑Fi local/Bluetooth).
+  Internet, e ao selecionar/entrar numa sala já muda para o modo dela.
+- **Conexão padrão inteligente**: com internet, o app usa o modo **Internet**
+  e esconde os modos locais; sem internet, sugere automaticamente apenas as
+  opções que funcionam offline (Automático/Wi‑Fi local/Bluetooth).
 - **Baixa latência**: captura e reprodução em modo de baixa latência, buffers
   pequenos, `TCP_NODELAY`, WebSocket sem compressão extra, fila curta que
   descarta áudio atrasado, backpressure no hub local e liberação do canal em
@@ -68,12 +77,12 @@ reconexão breve e explícita (“Trocando para…”).
     **reconecta automaticamente** à mesma sala, com backoff curto (0,8 s → 10 s).
   - Para falar com o app fechado é preciso abrir o Radinho (o recebimento é
     contínuo; a transcrição fica na tela do canal).
-- **Interface mínima**: grade 2×2 com o alcance de cada modo, um botão grande
-  **Entrar** no Automático, campos visíveis de **código da sala** com botão
-  **Criar sala** / **Criar outra** e chips das salas salvas, sem parágrafos
-  explicativos. Tema escuro, laranja de segurança, menta para “recebendo”,
-  botão gigante com ondas animadas, chips de participantes (com seleção para
-  áudio direto), háptica e opção “Toque para falar” (acessibilidade).
+- **Interface mínima e inteligente**: com internet mostra só o modo
+  **Internet** e o campo de sala (com **Criar sala** / **Criar outra** e
+  **Minhas salas**); sem internet mostra as opções locais. Tema escuro, laranja
+  para “para todos/falando”, menta para “recebendo”, azul para “privado”, botão
+  gigante com ondas animadas, botões maiores e animados de participantes,
+  abas de salas ativas, háptica e opção “Toque para falar” (acessibilidade).
 - **Servidor de voz incluído** em [`server/`](server/README.md): Node.js 20+,
   dependência única `ws`, sem banco, sem gravação, logs sem PII, Dockerfile
   non-root com healthcheck.
@@ -84,16 +93,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.1.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.1.0/Radinho-1.1.0.apk)
-  (também disponível em `/workspace/Radinho-1.1.0.apk` neste ambiente e em
+- **Download público:** [Radinho-1.2.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.2.0/Radinho-1.2.0.apk)
+  (também disponível em `/workspace/Radinho-1.2.0.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`.
+- SHA-256 do APK final: `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.1.0` (versionCode 2) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.2.0` (versionCode 3) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -101,16 +110,18 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.1.0.apk`.
+`adb install Radinho-1.2.0.apk`.
 
 ## Como usar
 
 ### Automático — o jeito mais simples (sem configurar nada)
 
-1. Abra o Radinho nos dois celulares e toque em **Entrar** (o Automático já vem
-   selecionado). Conceda microfone/notificações; se o Bluetooth estiver
-   disponível, o app pede permissão e pode solicitar que ele seja ativado.
-2. Pronto: o app procura o outro celular por perto e conecta sozinho.
+1. Sem internet, o app sugere o **Automático** (e os modos locais). Com
+   internet, o padrão é o modo **Internet**; para falar por perto offline,
+   desligue a internet ou use uma rede sem acesso externo. Conceda
+   microfone/notificações; se o Bluetooth estiver disponível, o app pede
+   permissão e pode solicitar que ele seja ativado.
+2. No Automático, o app procura o outro celular por perto e conecta sozinho.
    - Na mesma rede Wi‑Fi/hotspot, usa **Wi‑Fi local** (~50 m).
    - Se não houver Wi‑Fi em comum, mas os aparelhos estiverem **pareados** e
      com Bluetooth ligado, usa **Bluetooth** (~10 m).
@@ -125,6 +136,10 @@ Para instalar manualmente: copie o APK para o celular e abra (permita
    (até 8), sem duplicatas. O chip mostra o código e o modo de criação; ao
    tocar nele o app já muda para esse modo. Seus contatos precisam usar o mesmo
    código para se encontrar.
+5. **Mais de uma sala ativa**: com uma sala aberta, volte/minimize: a Home
+   continua mostrando o campo de sala; entre em outra sala. As duas ficam
+   conectadas e aparecem como abas na tela do canal; toque na aba para alternar,
+   ou encerre só a sala em foco.
 
 Sem código, o Automático local fica na sala aberta: qualquer celular por perto
 com o Radinho aberto em Automático (na mesma rede Wi‑Fi, ou já pareado no
@@ -190,10 +205,16 @@ Configurações ou embuta-a no build. O passo a passo do deploy feito está em
   notificação) encerra de verdade.
 - O aviso “Canal ocupado — solte e tente novamente” aparece se você tentar
   falar junto com outra pessoa.
-- **Falar só com uma pessoa**: toque no chip do participante na tela do canal.
-  O chip fica marcado como privado e o status indica o envio direto; toque em
-  **Todos** (ou no chip de novo) para voltar à sala. Quem recebe vê que o áudio
-  é direto para você. Se o destinatário sair, o app limpa o destino e avisa.
+- **Falar só com uma pessoa**: toque no botão grande do participante na tela
+  do canal. O botão anima, ganha cadeado/azul e o selo superior muda para
+  **MODO PRIVADO · SÓ X OUVE**; o botão de falar também fica azul e mostra
+  “Privado”. Toque em **Todos** (laranja, **MODO SALA · TODOS OUVEM**) para
+  voltar à sala. Quem recebe vê que o áudio é direto. Se o destinatário sair,
+  o app limpa o destino e avisa.
+- **Várias abas**: com mais de uma sala ativa, abas no topo da tela do canal
+  identificam cada sala; um ponto pulsante indica fala naquela sala. O PTT e o
+  áudio reproduzido são sempre da aba selecionada; as outras continuam
+  conectadas em segundo plano.
 
 ## Funcionamento em segundo plano — limites do Android
 
@@ -370,7 +391,9 @@ npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
 
 ## Versão
 
-`1.1.0` — três modos manuais + modo Automático, streaming ao vivo com baixa
-latência, áudio direto para um participante, salas isoladas e múltiplas salas
-salvas, DSP de voz para maior clareza, serviço em primeiro plano, fallback
-Internet com reconexão e servidor relay `1.1.0`.
+`1.2.0` — várias salas ativas simultâneas em abas (todas conectadas), modo
+Internet como padrão quando há conexão e modos locais sugeridos só offline,
+indicação clara de “para todos” × “privado”, botões de participantes maiores e
+animados, áudio direto (`0x03`/`dm`), salas isoladas e salvas sem duplicatas,
+DSP de voz, serviço em primeiro plano, fallback Internet com reconexão e
+servidor relay `1.1.0`.

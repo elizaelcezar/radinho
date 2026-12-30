@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.1.0/Radinho-1.1.0.apk> |
-| SHA-256 do APK | `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.2.0/Radinho-1.2.0.apk> |
+| SHA-256 do APK | `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -99,6 +99,18 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   `{"ok":true,"service":"radinho-relay","version":"1.1.0",...}`; E2E WSS com
   `dm`/`0x03` entre dois clientes reais (só o destino recebe o áudio direto,
   broadcast continua em `0x01`).
+
+## 4.2 Publicação 1.2.0 (várias salas, Internet padrão e privado × todos)
+
+- APK 1.2.0 (`versionCode 3`) assinado v2 (`CN=Radinho`), 11.822.499 bytes,
+  SHA-256 `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`, publicado na release `v1.2.0` com asset
+  `Radinho-1.2.0.apk` e cópia em `/workspace/Radinho-1.2.0.apk`.
+- Mudanças de app: várias salas ativas simultâneas em abas (todas conectadas,
+  foco usa PTT/áudio), Internet como modo padrão quando há conexão (modos
+  locais ocultos e sugeridos só offline), selo/textos/cores claros para “para
+  todos” × “privado” e cartões de participantes maiores e animados.
+- O protocolo e o relay não mudaram nesta versão (relay permanece `1.1.0`,
+  39/39 testes); o healthcheck público continua respondendo `version: 1.1.0`.
 
 ## 5. Segurança e operação
 

@@ -104,8 +104,8 @@ fun HomeScreen(
     onOpenWifiJoin: () -> Unit,
     onOpenBluetoothHost: () -> Unit,
     onOpenBluetoothJoin: () -> Unit,
-    onReturnToChannel: () -> Unit,
-    onEndChannel: () -> Unit,
+    onOpenChannel: (String) -> Unit,
+    onEndChannel: (String) -> Unit,
     onEnterAuto: (String?) -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -139,7 +139,6 @@ fun HomeScreen(
             )
         }
 
-        val activeChannel = state.channel
         Spacer(Modifier.height(20.dp))
         Text(
             text = "Com quem você quer falar?",
@@ -149,74 +148,78 @@ fun HomeScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        // Grade 2×2 compacta: Automático, Wi-Fi local / Bluetooth, Internet.
-        Column(
-            modifier = Modifier
-                .selectableGroup()
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
+        // Com internet, o padrão é Internet e os modos locais ficam ocultos. Sem
+        // internet, o app sugere apenas os modos que funcionam offline.
+        val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
+        if (state.online) {
+            ModeCard(
+                mode = Mode.INTERNET,
+                selected = true,
+                onClick = { onSelectMode(Mode.INTERNET) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Text(
+                text = "Sem internet — escolha uma opção local.",
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .selectableGroup()
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ModeCard(
-                    mode = Mode.AUTO,
-                    selected = state.mode == Mode.AUTO,
-                    onClick = { onSelectMode(Mode.AUTO) },
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                )
-                ModeCard(
-                    mode = Mode.WIFI,
-                    selected = state.mode == Mode.WIFI,
-                    onClick = { onSelectMode(Mode.WIFI) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ModeCard(
+                        mode = Mode.AUTO,
+                        selected = effectiveMode == Mode.AUTO,
+                        onClick = { onSelectMode(Mode.AUTO) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    ModeCard(
+                        mode = Mode.WIFI,
+                        selected = effectiveMode == Mode.WIFI,
+                        onClick = { onSelectMode(Mode.WIFI) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
                 ModeCard(
                     mode = Mode.BLUETOOTH,
-                    selected = state.mode == Mode.BLUETOOTH,
+                    selected = effectiveMode == Mode.BLUETOOTH,
                     onClick = { onSelectMode(Mode.BLUETOOTH) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                )
-                ModeCard(
-                    mode = Mode.INTERNET,
-                    selected = state.mode == Mode.INTERNET,
-                    onClick = { onSelectMode(Mode.INTERNET) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
 
+        if (state.channels.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            ActiveChannelsCard(
+                channels = state.channels,
+                focusedKey = state.channel?.key,
+                onOpen = onOpenChannel,
+                onEnd = onEndChannel,
+            )
+        }
+
         Spacer(Modifier.height(14.dp))
         AnimatedContent(
-            targetState = state.mode to (activeChannel != null),
+            targetState = effectiveMode,
             transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(110)) },
             label = "modePanel",
-        ) { (mode, hasActiveChannel) ->
-            if (hasActiveChannel && activeChannel != null) {
-                ActiveChannelCard(
-                    channel = activeChannel,
-                    onReturn = onReturnToChannel,
-                    onEnd = onEndChannel,
-                )
-            } else when (mode) {
+        ) { mode ->
+            when (mode) {
                 Mode.AUTO -> AutoPanel(
                     state = state,
                     onEnter = onEnterAuto,
@@ -249,15 +252,21 @@ fun HomeScreen(
     }
 }
 
-/** Cartão único: quando existe canal ativo, ele substitui o painel de entrada. */
+/** Salas ativas: mostra todas conectadas, indica quem está falando e abre cada aba. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActiveChannelCard(
-    channel: ChannelUiState,
-    onReturn: () -> Unit,
-    onEnd: () -> Unit,
+private fun ActiveChannelsCard(
+    channels: List<ChannelUiState>,
+    focusedKey: String?,
+    onOpen: (String) -> Unit,
+    onEnd: (String) -> Unit,
 ) {
-    val session = channel.session
-    val detail = ChannelUiPolicy.bannerDetail(channel)
+    val focused = channels.firstOrNull { it.key == focusedKey } ?: channels.lastOrNull() ?: return
+    val detail = if (channels.size > 1) {
+        "${channels.size} salas ativas · ${ChannelUiPolicy.bannerDetail(focused)}"
+    } else {
+        ChannelUiPolicy.bannerDetail(focused)
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -270,13 +279,13 @@ private fun ActiveChannelCard(
                     Modifier
                         .size(10.dp)
                         .background(
-                            if (session.reconnecting || session.phase == ChannelPhase.CONNECTING) Orange else Mint,
+                            if (focused.session.reconnecting || focused.session.phase == ChannelPhase.CONNECTING) Orange else Mint,
                             CircleShape,
                         )
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = ChannelUiPolicy.BANNER_TITLE,
+                    text = if (channels.size > 1) "${channels.size} salas ativas" else ChannelUiPolicy.BANNER_TITLE,
                     style = MaterialTheme.typography.titleMedium,
                     color = Cream,
                     fontWeight = FontWeight.Bold,
@@ -284,10 +293,57 @@ private fun ActiveChannelCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = CreamMuted)
-            Spacer(Modifier.height(14.dp))
-            PrimaryButton(text = "Voltar ao canal", onClick = onReturn)
             Spacer(Modifier.height(10.dp))
-            SecondaryButton(text = "Encerrar", onClick = onEnd)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                channels.forEach { channel ->
+                    val selected = channel.key == focused.key
+                    val speaking = channel.session.receiving || channel.session.transmitting
+                    Surface(
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onOpen(channel.key) }
+                            .semantics {
+                                contentDescription = "Abrir sala ${channel.tabLabel}" +
+                                    if (speaking) ", alguém falando" else ""
+                            },
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) OrangeSoft else Surface2,
+                        border = BorderStroke(1.dp, if (selected) Orange else OutlineDark),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        when {
+                                            speaking -> Mint
+                                            selected -> Orange
+                                            else -> CreamMuted
+                                        },
+                                        CircleShape,
+                                    )
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = channel.tabLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selected) Orange else Cream,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton(text = "Voltar ao canal", onClick = { onOpen(focused.key) })
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(text = "Encerrar sala em foco", onClick = { onEnd(focused.key) })
         }
     }
 }

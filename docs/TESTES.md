@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.1.0
+# Testes e QA — Radinho 1.2.0
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -9,9 +9,9 @@ depende de aparelhos físicos.
 | Frente | Resultado |
 | --- | --- |
 | Servidor relay (`server/`) | **39/39 testes** de integração passando (inclui `dm`/`0x03` e isolamento de salas); `npm audit --omit=dev` sem vulnerabilidades; 1.0.0 aprovado com ressalvas operacionais |
-| App Android — testes JVM | **86/86 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas e modo salvo |
+| App Android — testes JVM | **87/87 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo e rótulos de abas |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
-| App Android — build release | `BUILD SUCCESSFUL`; APK 1.1.0 assinado v2 (`CN=Radinho`) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.2.0 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -130,20 +130,20 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
 | `VoiceDspTest` | 7 | EQ de captura/reprodução, leveler/limitador, silêncio/ruído, invariantes de quadro |
 | `RoomBookTest` | 4 | migração legada, código+modo, sem duplicatas (preserva modo original), limite de 8 |
 | `PlaybackQueueTest` | 3 | primeiro quadro imediato, limite ~120 ms, descarte do mais antigo |
-| `ServicePolicyTest` | 7 | notificação/banner, minimizar x encerrar, backoff, foco de áudio |
+| `ServicePolicyTest` | 8 | notificação/banner, minimizar x encerrar, backoff, foco de áudio, rótulos de abas |
 | `RealtimeTransportTest` | 7 | timeout real com `ServerSocket` (hub e cliente), framing, fechamento, roster autenticado com tag |
 | `AutoPolicyTest` | 13 | prioridade Wi‑Fi > BT > Internet, host por `node`, ordem de nome BT, backoff, textos e anúncio `auto`/`node`, legendas de alcance, seleção host × cliente, guarda de tentativa BT, backoff de host, modo inicial AUTO |
 
 - **Lint:** 0 erros; 19 warnings (dependências mais novas, `UseKtx`,
   `UnusedResources`, `InlinedApi` de FGS, `DataExtractionRules`,
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
-- **APK 1.1.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
-  `/workspace/Radinho-1.1.0.apk`) — **11.806.111 bytes**, SHA-256
-  `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`
+- **APK 1.2.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
+  `/workspace/Radinho-1.2.0.apk`) — **11.822.499 bytes**, SHA-256
+  `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 2, versionName 1.1.0, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 3, versionName 1.2.0, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -260,6 +260,34 @@ veredito **aprovado com ressalvas**, com estes achados:
   nesta rodada por limite de saldo do provedor; revisão estática e testes
   automatizados foram executados pelo orquestrador. Testes em aparelho físico
   continuam pendentes (seção 8).
+
+### 4.5 Atualização 1.2.0 — várias salas ativas, Internet padrão e privado × todos
+
+- **Várias salas ativas simultaneamente:** `RadioService` passou a manter um
+  mapa de sessões (`Slot`) por sala; iniciar uma nova sala adiciona em vez de
+  encerrar a anterior. Cada slot tem sessão/controlador próprios; a sala em
+  foco recebe o PTT e toca o áudio, e as demais permanecem conectadas com o
+  áudio silenciado (`setPlaybackMuted`) e indicador de fala. `leaveChannel(key)`
+  encerra só a sala pedida; o serviço só para quando a última sai.
+  `RadioState`/`UiState` carregam `channels` e o foco; a tela do canal mostra
+  abas com ponto animado para fala, e a Home mantém o cartão de salas ativas
+  junto do painel para criar/entrar em outra sala sem encerrar a atual.
+- **Internet padrão quando online:** o `RadinhoViewModel` monitora
+  conectividade validada (`ConnectivityManager.NetworkCallback`) e inicia no
+  modo Internet; com internet a Home mostra só Internet (modos locais ocultos),
+  sem internet sugere Automático/Wi‑Fi local/Bluetooth.
+- **Privado × todos mais claro:** selo fixo “MODO SALA · TODOS OUVEM” em
+  laranja ou “MODO PRIVADO · SÓ X OUVE” em azul (cadeado), textos de status
+  explícitos (“Falando para todos” / “Falando só com X”), botão PTT azul com
+  cadeado no privado e botão “Todos” sempre visível.
+- **Botões de participantes maiores e animados:** chips viram cartões com
+  avatar/inicial, altura/padding maiores, escala com mola ao selecionar privado,
+  pulso contínuo ao falar, cores animadas (menta falando, azul privado) e
+  descrições de acessibilidade/estado.
+- **Validação:** build limpo `clean testDebugUnitTest lintDebug assembleRelease`
+  `BUILD SUCCESSFUL` (**87 testes, 0 falhas, lint 0 erros**); relay 1.1.0
+  inalterado (39/39); E2E público não muda no protocolo. Testes em aparelho
+  físico continuam pendentes (seção 8), incluindo múltiplas salas simultâneas.
 
 ## 5. Revisão de segurança e UX (1ª rodada)
 
@@ -439,9 +467,9 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.1.0` com o asset `Radinho-1.1.0.apk`
-  (<https://github.com/elizaelcezar/radinho/releases/download/v1.1.0/Radinho-1.1.0.apk>)
-  e release anterior `v1.0.0` preservada.
+  release `v1.2.0` com o asset `Radinho-1.2.0.apk`
+  (<https://github.com/elizaelcezar/radinho/releases/download/v1.2.0/Radinho-1.2.0.apk>)
+  e releases anteriores preservadas.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em
   `server/`, contexto `/server`, porta interna 8080, healthcheck `/health`),
   domínio `radinho.168.138.247.146.sslip.io` com HTTPS Let's Encrypt via
@@ -454,9 +482,9 @@ configurada em Configurações).
   `presence` (1 → 2), pacote de áudio de 325 B de A recebido por B em ~2 ms
   com `senderId` sobrescrito e sem eco, `ping`/`pong`, `/health` com
   `rooms:1, clients:2` e depois `rooms:0, clients:0`.
-- **APK padrão 1.1.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
-  embutido no build; testes 86/86, lint 0 erros; assinatura v2 `CN=Radinho`;
-  11.806.111 bytes; SHA-256
-  `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`.
+- **APK padrão 1.2.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
+  embutido no build; testes 87/87, lint 0 erros; assinatura v2 `CN=Radinho`;
+  11.822.499 bytes; SHA-256
+  `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`.
   O teste de áudio real no aparelho com esse relay ainda depende de dois
   celulares físicos (roteiro na seção 8).

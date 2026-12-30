@@ -166,6 +166,17 @@ class ServicePolicyTest {
     }
 
     @Test
+    fun tabLabelsIdentifyRoomsAndModes() {
+        assertEquals("123456", channel(Mode.INTERNET, "123456").tabLabel)
+        assertEquals("Internet", channel(Mode.INTERNET, null).tabLabel)
+        assertEquals("Wi-Fi 654321", channel(Mode.AUTO, "654321").copy(transport = Mode.WIFI).tabLabel)
+        assertEquals("BT 654321", channel(Mode.AUTO, "654321").copy(transport = Mode.BLUETOOTH).tabLabel)
+        assertEquals("Auto", channel(Mode.AUTO, null).tabLabel)
+        assertEquals("Wi-Fi", channel(Mode.WIFI, null).tabLabel)
+        assertEquals("Bluetooth", channel(Mode.BLUETOOTH, null).tabLabel)
+    }
+
+    @Test
     fun audioFocusPolicySilencesOnLossAndRestoresOnGain() {
         assertEquals(AudioFocusPolicy.Action.SILENCE, AudioFocusPolicy.actionFor(AudioFocusPolicy.FOCUS_LOSS))
         assertEquals(AudioFocusPolicy.Action.SILENCE, AudioFocusPolicy.actionFor(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT))
