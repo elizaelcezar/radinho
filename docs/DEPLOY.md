@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.12/Radinho-1.4.12.apk> |
-| SHA-256 do APK | `2d9668e3dbd3e242b0ad447ba28f4e3d5ddf6c44ef5e9489f436d2353c15ba91` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.13/Radinho-1.4.13.apk> (fixo) |
+| SHA-256 do APK | `c710229c218486fac30c3b8249b33170ff3872b4eeefe996b6798cca53784bd9` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -213,6 +213,16 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Fila de reprodução 20 quadros (~400 ms), buffer de reprodução 6 quadros,
   hangover de fala 800 ms, queue WebSocket 8 KB e porta de ruído mais suave,
   mantendo streaming ao vivo sem gravação da frase.
+
+## 4.14 Publicação 1.4.13 (compartilhar no WhatsApp e link estável Radinho-latest.apk)
+
+- APK `1.4.13` (`versionCode 18`) assinado v2 (`CN=Radinho`), 11.889.563 bytes,
+  SHA-256 `c710229c218486fac30c3b8249b33170ff3872b4eeefe996b6798cca53784bd9`, release `v1.4.13` com assets `Radinho-1.4.13.apk` e
+  `Radinho-latest.apk`.
+- Link estável sempre com a última versão:
+  https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk
+  (cada nova release deve publicar o alias `Radinho-latest.apk`).
+- Configurações → Compartilhar abre WhatsApp (ou seletor) com mensagem curta e link estável.
 
 ## 5. Segurança e operação
 

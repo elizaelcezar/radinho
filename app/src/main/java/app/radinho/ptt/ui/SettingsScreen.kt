@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +86,21 @@ fun SettingsScreen(
     onDownloadUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
+    fun shareToWhatsApp() {
+        // Link estável: o GitHub sempre entrega o asset Radinho-latest.apk da release mais recente.
+        val link = "https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk"
+        val message = "Baixe o Radinho e fale comigo ao vivo: $link"
+        val base = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+        val whats = Intent(base).apply { setPackage("com.whatsapp") }
+        val launched = runCatching { context.startActivity(whats) }.isSuccess ||
+            runCatching { context.startActivity(Intent(base).setPackage("com.whatsapp.w4b")) }.isSuccess
+        if (!launched) {
+            runCatching { context.startActivity(Intent.createChooser(base, "Compartilhar Radinho")) }
+        }
+    }
     var nameDraft by remember { mutableStateOf(state.name) }
     var nameSavedTick by remember { mutableStateOf(false) }
 
@@ -329,6 +345,22 @@ fun SettingsScreen(
                             modifier = Modifier.heightIn(min = 38.dp),
                         ) {
                             Text("Bateria", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = Orange, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = "Indicar para um amigo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Cream,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { shareToWhatsApp() },
+                            modifier = Modifier.heightIn(min = 38.dp),
+                        ) {
+                            Text("Compartilhar", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
