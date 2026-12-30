@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.3.0/Radinho-1.3.0.apk> |
-| SHA-256 do APK | `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.0/Radinho-1.4.0.apk> |
+| SHA-256 do APK | `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -121,6 +121,19 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   `/workspace/Radinho-1.3.0.apk`.
 - Inclui visual minimalista repaginado, atualização in-app (GitHub latest +
   download/instalação via FileProvider) e controles do proprietário da sala.
+
+## 4.4 Publicação 1.4.0 (nome obrigatório/ao vivo, Home unificada, barras inferiores e rede rápida)
+
+- APK `1.4.0` (`versionCode 5`) assinado v2 (`CN=Radinho`), 11.855.835 bytes,
+  SHA-256 `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f`, release `v1.4.0` com asset `Radinho-1.4.0.apk`.
+- Fluxo de nome obrigatório na primeira entrada (sem nome genérico), edição do
+  nome com atualização ao vivo (`{"t":"name"}`) em todas as salas ativas.
+- Home unificada quando há sala ativa, ações/navegação em barras inferiores
+  (Home, Configurações, abas no rodapé do canal) e detecção de internet mais
+  rápida (~0,7 s + rechecagens em 150/550 ms), sugerindo modos locais quase
+  imediatamente sem internet.
+- Relay `1.2.0` redeployado com suporte a `{"t":"name"}` além de
+  dono/kick/block/delete; healthcheck segue `version: 1.2.0`.
 
 ## 5. Segurança e operação
 
