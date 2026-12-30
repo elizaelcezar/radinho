@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.3/Radinho-1.4.3.apk> |
-| SHA-256 do APK | `44554a795735a920e54d28f1335502966a9431b0ce4c01bbd03fc94e7a72ea48` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.4/Radinho-1.4.4.apk> |
+| SHA-256 do APK | `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -147,6 +147,13 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   (sem opção de alterar), cartão de atualização imediato no topo da Home e
   botão Salvar nome com feedback.
 - Relay `1.2.0` inalterado nesta publicação (42/42 testes, com `name` ao vivo).
+
+## 4.6 Publicação 1.4.4 (correção do download da atualização)
+
+- APK `1.4.4` (`versionCode 9`) assinado v2 (`CN=Radinho`), 11.856.783 bytes,
+  SHA-256 `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57`, release `v1.4.4` com asset `Radinho-1.4.4.apk`.
+- Correção no updater: adiciona `?download=1` à URL do asset para evitar cache
+  404 de borda do GitHub logo após publicar; mesmas novidades da 1.4.3.
 
 ## 5. Segurança e operação
 

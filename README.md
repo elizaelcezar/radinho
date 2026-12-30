@@ -157,16 +157,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.3.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.3/Radinho-1.4.3.apk)
-  (também disponível em `/workspace/Radinho-1.4.3.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.4.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.4/Radinho-1.4.4.apk)
+  (também disponível em `/workspace/Radinho-1.4.4.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `44554a795735a920e54d28f1335502966a9431b0ce4c01bbd03fc94e7a72ea48`.
+- SHA-256 do APK final: `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.3` (versionCode 8) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.4` (versionCode 9) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -174,7 +174,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.3.apk`.
+`adb install Radinho-1.4.4.apk`.
 
 ## Como usar
 

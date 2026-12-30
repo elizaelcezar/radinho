@@ -45,7 +45,9 @@ object UpdateManager {
         val safeVersion = release.version.filter { it.isDigit() || it == '.' }
         val target = File(dir, "Radinho-$safeVersion.apk")
         val temp = File(dir, "Radinho-$safeVersion.apk.part")
-        val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
+        // O parâmetro download evita cache 404 de borda do GitHub logo após publicar a release.
+        val downloadUrl = release.apkUrl + (if (release.apkUrl.contains('?')) "&" else "?") + "download=1"
+        val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
             readTimeout = 30000
