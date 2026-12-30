@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.8/Radinho-1.4.8.apk> |
-| SHA-256 do APK | `26bea69f1e8844c2a63cef417b5f09f643bd7659c5ea72edc88e0091f5054a2f` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.9/Radinho-1.4.9.apk> |
+| SHA-256 do APK | `85f45c10c91b083473f082e8a31888d62540db84269ec9cb417ed1cfb2f45bb4` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -181,6 +181,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Notificação flutuante interativa quando alguém fala (Responder/Parar/Cancelar
   sem abrir o app), página de Contatos local com Falar direto/Chamar, carrossel
   sem corte lateral, sons e DSP 1.4.6.
+
+## 4.10 Publicação 1.4.9 (ajuste visual do canal e da Home)
+
+- APK `1.4.9` (`versionCode 14`) assinado v2 (`CN=Radinho`), 11.889.551 bytes,
+  SHA-256 `85f45c10c91b083473f082e8a31888d62540db84269ec9cb417ed1cfb2f45bb4`, release `v1.4.9` com asset `Radinho-1.4.9.apk`.
+- Canal sem sobreposição da barra inferior (conteúdo com weight + cartão de
+  código/endereço visível), botões compactos (Excluir/Sair sem quebra), carrossel
+  sem escala/corte à esquerda e Home com Contatos/Configurações rotulados lado a lado.
 
 ## 5. Segurança e operação
 

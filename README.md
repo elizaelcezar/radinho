@@ -119,6 +119,12 @@ reconexão breve e explícita (“Trocando para…”).
   canal (Voltar/minimizar, copiar código/endereço, Excluir para o proprietário
   e Encerrar com confirmação), além das abas de salas no rodapé; o topo do canal
   fica só com o título/estado e o PTT continua grande na região inferior central.
+- **Home com ações claras**: **Contatos** e **Configurações** ficam em dois
+  botões rotulados lado a lado abaixo do logo, e a barra inferior mantém
+  **Criar ou entrar em outro canal**.
+- **Canal sem cortes**: os cartões do carrossel não usam mais escala que
+  cortava a borda esquerda; “Todos” ficou mais largo e com texto curto, e o
+  carrossel mantém altura fixa sem esconder o PTT ou a barra inferior.
 - **Contatos**: a Home tem um botão de **Contatos** com as pessoas que já
   estiveram em canais com você (nome, último canal, disponível agora). Se a
   pessoa estiver em um canal ativo, **Falar direto** foca o canal e ativa o
@@ -190,16 +196,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.8.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.8/Radinho-1.4.8.apk)
-  (também disponível em `/workspace/Radinho-1.4.8.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.9.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.9/Radinho-1.4.9.apk)
+  (também disponível em `/workspace/Radinho-1.4.9.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `26bea69f1e8844c2a63cef417b5f09f643bd7659c5ea72edc88e0091f5054a2f`.
+- SHA-256 do APK final: `85f45c10c91b083473f082e8a31888d62540db84269ec9cb417ed1cfb2f45bb4`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.8` (versionCode 13) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.9` (versionCode 14) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -207,7 +213,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.8.apk`.
+`adb install Radinho-1.4.9.apk`.
 
 ## Como usar
 

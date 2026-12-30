@@ -211,26 +211,24 @@ fun HomeScreen(
                     color = Cream,
                 )
             }
-            Row(
-                modifier = Modifier.align(Alignment.TopEnd),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                IconActionButton(
-                    icon = Icons.Rounded.People,
-                    contentDescription = "Contatos",
-                    onClick = onOpenContacts,
-                    background = Surface2,
-                    tint = Orange,
-                    size = 44.dp,
-                )
-                IconActionButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Configurações",
-                    onClick = onOpenSettings,
-                    background = Surface2,
-                    size = 44.dp,
-                )
-            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SecondaryButton(
+                text = "Contatos",
+                onClick = onOpenContacts,
+                icon = Icons.Rounded.People,
+                modifier = Modifier.weight(1f),
+            )
+            SecondaryButton(
+                text = "Configurações",
+                onClick = onOpenSettings,
+                icon = Icons.Rounded.Settings,
+                modifier = Modifier.weight(1f),
+            )
         }
 
         if (update.latest != null || update.downloading || update.error != null) {

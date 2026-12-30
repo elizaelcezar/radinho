@@ -189,6 +189,11 @@ fun ChannelScreen(
         val compact = maxHeight < 640.dp || fontScale > 1.3f
         val pttSize = if (compact) 160.dp else 200.dp
         Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
             Spacer(Modifier.height(10.dp))
             Column(
                 modifier = Modifier
@@ -317,14 +322,15 @@ fun ChannelScreen(
             }
             Spacer(Modifier.height(4.dp))
         }
-        BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+        }
+        BottomActionBar(modifier = Modifier.fillMaxWidth()) {
             IconActionButton(
                 icon = Icons.Rounded.ArrowBack,
                 contentDescription = "Minimizar e continuar ouvindo",
                 onClick = onMinimize,
                 background = Surface2,
                 tint = Cream,
-                size = 52.dp,
+                size = 46.dp,
             )
             if (copyText != null) {
                 IconActionButton(
@@ -333,7 +339,7 @@ fun ChannelScreen(
                     onClick = { onCopy(copyText, copyMessage) },
                     background = Surface2,
                     tint = Orange,
-                    size = 52.dp,
+                    size = 46.dp,
                 )
             }
             if (channel.isOwner) {
@@ -346,7 +352,7 @@ fun ChannelScreen(
                             action = onDeleteRoom,
                         )
                     },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                     modifier = Modifier.heightIn(min = 46.dp),
                 ) {
                     Icon(
@@ -359,8 +365,7 @@ fun ChannelScreen(
                     Text("Excluir", color = ErrorRed, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
-            SecondaryButton(
-                text = "Encerrar",
+            TextButton(
                 onClick = {
                     ownerConfirm = OwnerConfirmState(
                         title = "Sair do canal?",
@@ -369,8 +374,19 @@ fun ChannelScreen(
                         action = onEndChannel,
                     )
                 },
-                modifier = Modifier.weight(1f),
-            )
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp),
+            ) {
+                Text(
+                    text = "Sair",
+                    color = ErrorRed,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
         }
     }
     ownerConfirm?.let { pending ->
@@ -662,11 +678,6 @@ private fun PeersFlow(
     ) {
         // Atalho permanente para a sala toda: deixa explícito o modo "Todos".
         item(key = "todos") {
-        val todosScale by animateFloatAsState(
-            targetValue = if (allSelected) 1.05f else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-            label = "todosScale",
-        )
         val todosColor by animateColorAsState(
             targetValue = if (allSelected) OrangeSoft else Surface1,
             animationSpec = tween(180),
@@ -679,12 +690,8 @@ private fun PeersFlow(
         )
         Surface(
             modifier = Modifier
-                .width(122.dp)
+                .width(136.dp)
                 .height(64.dp)
-                .graphicsLayer {
-                    scaleX = todosScale
-                    scaleY = todosScale
-                }
                 .clip(RoundedCornerShape(20.dp))
                 .clickable(role = Role.Button) { onSelectDirectTarget(null) }
                 .semantics {
@@ -715,7 +722,7 @@ private fun PeersFlow(
                         maxLines = 1,
                     )
                     Text(
-                        text = "falar para o canal",
+                        text = "para o canal",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (allSelected) Orange else CreamMuted,
                         maxLines = 1,
@@ -730,20 +737,6 @@ private fun PeersFlow(
             val speaking = (session.receiving && session.remoteSpeakerId == peer.id) ||
                 (isSelf && session.transmitting)
             val direct = !isSelf && selectedTarget == peer.id
-            val pulse by rememberInfiniteTransition(label = "peerPulse").animateFloat(
-                initialValue = 1f,
-                targetValue = if (speaking) 1.07f else 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(560, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "peerPulseAnim",
-            )
-            val selectScale by animateFloatAsState(
-                targetValue = if (direct) 1.06f else 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                label = "peerSelectScale",
-            )
             val bg by animateColorAsState(
                 targetValue = when {
                     speaking -> MintSoft
@@ -782,11 +775,6 @@ private fun PeersFlow(
                 modifier = chipModifier
                     .width(154.dp)
                     .height(64.dp)
-                    .graphicsLayer {
-                        val s = if (speaking) pulse else selectScale
-                        scaleX = s
-                        scaleY = s
-                    }
                     .semantics {
                         contentDescription = when {
                             isSelf -> "${peer.name}, você"
