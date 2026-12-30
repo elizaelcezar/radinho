@@ -40,6 +40,7 @@ import app.radinho.ptt.transport.SessionConfig
 import app.radinho.ptt.transport.TcpClientTransport
 import app.radinho.ptt.transport.WebSocketTransport
 import app.radinho.ptt.transport.WifiHostManager
+import app.radinho.ptt.ui.ChannelPhase
 import app.radinho.ptt.ui.ChannelUiState
 import app.radinho.ptt.ui.Mode
 import app.radinho.ptt.ui.SessionState
@@ -104,6 +105,8 @@ class RadioService : Service() {
     private var lastNotificationTitle: String? = null
     private var lastNotificationText: String? = null
     private var noticeCounter = 0L
+    private var pendingTalkKey: String? = null
+    private var lastSpeakingSignature: String? = null
     @Volatile
     private var destroyed = false
 
@@ -143,6 +146,7 @@ class RadioService : Service() {
                 }
             }
             ACTION_LEAVE -> leaveChannel(intent.getStringExtra(EXTRA_CHANNEL_KEY))
+            ACTION_TOGGLE_TALK -> toggleTalkFromNotification(intent.getStringExtra(EXTRA_CHANNEL_KEY))
             else -> {
                 if (slots.isEmpty()) stopSelfSafely()
             }
@@ -156,6 +160,7 @@ class RadioService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        cancelSpeakingNotification()
         val all = slots.values.toList()
         slots.clear()
         all.forEach { cleanupSlot(it) }
@@ -263,6 +268,36 @@ class RadioService : Service() {
         }
         if (focusedKey == target) focusedKey = slots.keys.last()
         applyPlaybackMutes()
+        publishState()
+    }
+
+    /** Ação do botão "Responder/Parar" da notificação flutuante, sem abrir o app. */
+    private fun toggleTalkFromNotification(key: String?) {
+        val slot = key?.let { slots[it] } ?: focusedSlot() ?: return
+        selectChannel(slot.key)
+        val st = slot.info.session
+        when {
+            st.transmitting -> {
+                pendingTalkKey = null
+                slot.session?.stopTalking() ?: slot.autoController?.stopTalking()
+            }
+            pendingTalkKey == slot.key -> pendingTalkKey = null
+            st.phase == ChannelPhase.ACTIVE && !st.receiving && !st.reconnecting -> {
+                pendingTalkKey = null
+                serviceScope.launch {
+                    slot.session?.startTalking() ?: slot.autoController?.startTalking()
+                    publishState()
+                }
+            }
+            st.receiving -> pendingTalkKey = slot.key
+            else -> {
+                pendingTalkKey = null
+                serviceScope.launch {
+                    slot.session?.startTalking() ?: slot.autoController?.startTalking()
+                    publishState()
+                }
+            }
+        }
         publishState()
     }
 
@@ -583,6 +618,25 @@ class RadioService : Service() {
             )
         }
         if (focused != null) updateNotification(focused)
+        val pending = pendingTalkKey
+        if (pending != null) {
+            val slot = slots[pending]
+            if (slot == null) {
+                pendingTalkKey = null
+            } else {
+                val st = slot.info.session
+                if (st.transmitting) {
+                    pendingTalkKey = null
+                } else if (!st.receiving && st.phase == ChannelPhase.ACTIVE && !st.reconnecting) {
+                    pendingTalkKey = null
+                    serviceScope.launch {
+                        slot.session?.startTalking() ?: slot.autoController?.startTalking()
+                        publishState()
+                    }
+                }
+            }
+        }
+        updateSpeakingNotification()
     }
 
     private fun failStartWithNotice(message: String) {
@@ -596,6 +650,7 @@ class RadioService : Service() {
     }
 
     private fun stopForegroundAndSelf() {
+        cancelSpeakingNotification()
         if (inForeground) {
             runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
             inForeground = false
@@ -669,20 +724,130 @@ class RadioService : Service() {
 
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Canal do Radinho",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = "Mostra quando o canal de voz está ativo em segundo plano."
-            setShowBadge(false)
-            setSound(null, null)
-            enableVibration(false)
-            // Código da sala e nome de quem fala não aparecem com a tela bloqueada.
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Canal do Radinho",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Mostra quando o canal de voz está ativo em segundo plano."
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
+            manager.createNotificationChannel(channel)
         }
-        manager.createNotificationChannel(channel)
+        if (manager.getNotificationChannel(CHANNEL_ID_TALKING) == null) {
+            val talking = NotificationChannel(
+                CHANNEL_ID_TALKING,
+                "Fala em andamento",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Notificação flutuante quando alguém está falando em um canal ativo."
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
+            manager.createNotificationChannel(talking)
+        }
+    }
+
+    private fun buildOpenPending(key: String?): PendingIntent {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_CHANNEL
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            this,
+            if (key == null) 0 else key.hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun cancelSpeakingNotification() {
+        if (lastSpeakingSignature == null) return
+        lastSpeakingSignature = null
+        runCatching { NotificationManagerCompat.from(this).cancel(SPEAKING_NOTIFICATION_ID) }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun updateSpeakingNotification() {
+        if (!canPostNotifications()) return
+        val manager = NotificationManagerCompat.from(this)
+        if (destroyed || slots.isEmpty()) {
+            cancelSpeakingNotification()
+            return
+        }
+        val transmitting = slots.values.firstOrNull { it.info.session.transmitting }
+        val pending = pendingTalkKey?.let { slots[it] }
+        val receiving = slots.values.firstOrNull {
+            it.info.session.receiving && it.info.session.remoteSpeakerId != null
+        }
+        val speaking = transmitting ?: pending ?: receiving
+        if (speaking == null) {
+            cancelSpeakingNotification()
+            return
+        }
+        val session = speaking.info.session
+        val label = speaking.info.tabLabel
+        val speaker = speaking.info.remoteSpeakerName ?: "Alguém"
+        val title: String
+        val text: String
+        val actionLabel: String
+        val accent: Int
+        when {
+            transmitting != null -> {
+                title = "Você está falando"
+                text = "Canal $label · toque em Parar para encerrar a transmissão"
+                actionLabel = "Parar"
+                accent = 0xFFFF790D.toInt()
+            }
+            pending != null -> {
+                title = "Preparando resposta…"
+                text = "Canal $label · aguarde $speaker terminar (toque para cancelar)"
+                actionLabel = "Cancelar"
+                accent = 0xFF36AAFF.toInt()
+            }
+            else -> {
+                title = if (session.receivingDirect) "$speaker falou em privado" else "$speaker está falando"
+                text = "Canal $label · toque em Responder para falar quando $speaker terminar"
+                actionLabel = "Responder"
+                accent = 0xFF4BE28A.toInt()
+            }
+        }
+        val sig = "${speaking.key}|$title|$text|$actionLabel"
+        if (sig == lastSpeakingSignature) return
+        lastSpeakingSignature = sig
+        val toggleIntent = Intent(this, RadioService::class.java).apply {
+            action = ACTION_TOGGLE_TALK
+            putExtra(EXTRA_CHANNEL_KEY, speaking.key)
+        }
+        val togglePending = PendingIntent.getService(
+            this,
+            2000 + speaking.key.hashCode(),
+            toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID_TALKING)
+            .setSmallIcon(R.drawable.ic_stat_radinho)
+            .setColor(accent)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(buildOpenPending(speaking.key))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(0, actionLabel, togglePending)
+            .build()
+        runCatching { manager.notify(SPEAKING_NOTIFICATION_ID, notification) }
     }
 
     private fun foregroundTypes(): Int {
@@ -790,7 +955,10 @@ class RadioService : Service() {
         const val ACTION_START = "app.radinho.ptt.action.START"
         const val ACTION_LEAVE = "app.radinho.ptt.action.LEAVE"
         const val NOTIFICATION_ID = 101
+        const val SPEAKING_NOTIFICATION_ID = 102
         const val CHANNEL_ID = "radinho_canal"
+        const val CHANNEL_ID_TALKING = "radinho_falando"
+        const val ACTION_TOGGLE_TALK = "app.radinho.ptt.action.TOGGLE_TALK"
         const val WAKE_LOCK_TAG = "radinho:canal"
         const val WIFI_LOCK_TAG = "radinho:wifi"
         const val WAKE_LOCK_TIMEOUT_MS = 12 * 60 * 60 * 1000L

@@ -655,7 +655,8 @@ private fun PeersFlow(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
-            .height(70.dp),
+            .height(74.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

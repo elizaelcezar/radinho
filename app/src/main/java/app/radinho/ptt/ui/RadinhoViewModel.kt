@@ -14,6 +14,8 @@ import android.os.IBinder
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.radinho.ptt.BuildConfig
+import app.radinho.ptt.data.Contact
+import app.radinho.ptt.data.ContactBook
 import app.radinho.ptt.data.Prefs
 import app.radinho.ptt.data.RelayConfig
 import app.radinho.ptt.data.RoomBook
@@ -66,6 +68,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             tapToTalk = prefs.tapToTalk,
             uiSounds = prefs.uiSounds,
             savedRooms = prefs.savedRooms,
+            contacts = prefs.contacts,
         )
     )
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -270,6 +273,25 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             if (old.any { it !in now }) left = true
         }
         if (joined) SoundFeedback.play(UiSound.PEER_JOIN) else if (left) SoundFeedback.play(UiSound.PEER_LEAVE)
+        // Registra contatos vistos em qualquer canal (somente no aparelho).
+        var contacts = _ui.value.contacts
+        var contactsChanged = false
+        val now = System.currentTimeMillis()
+        incoming.forEach { ch ->
+            ch.session.peers
+                .filter { it.id != ch.session.myId && it.name.isNotBlank() }
+                .forEach { peer ->
+                    val next = ContactBook.upsert(contacts, peer.name, ch.room, ch.mode, now)
+                    if (next !== contacts) {
+                        contacts = next
+                        contactsChanged = true
+                    }
+                }
+        }
+        if (contactsChanged) {
+            prefs.contacts = contacts
+            _ui.update { it.copy(contacts = contacts) }
+        }
         _ui.update { ui ->
             val channels = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
             val focused = radio.channel
@@ -339,6 +361,60 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         val updated = RoomBook.add(_ui.value.savedRooms, SavedRoom(room, mode))
         prefs.savedRooms = updated
         _ui.update { it.copy(savedRooms = updated) }
+    }
+
+    fun openContacts() {
+        SoundFeedback.play(UiSound.TAP)
+        _ui.update { it.copy(screen = Screen.CONTACTS) }
+    }
+
+    fun closeContacts() {
+        SoundFeedback.play(UiSound.TAP)
+        _ui.update { it.copy(screen = Screen.HOME) }
+    }
+
+    /** Se o contato está em um canal ativo, foca o canal e ativa áudio privado direto nele. */
+    fun callContact(contact: Contact) {
+        val online = _ui.value.channels.firstNotNullOfOrNull { ch ->
+            val peer = ch.session.peers.firstOrNull {
+                it.id != ch.session.myId && it.name.equals(contact.name, ignoreCase = true)
+            }
+            if (peer != null) ch to peer else null
+        }
+        if (online != null) {
+            val (channel, peer) = online
+            binder?.selectChannel(channel.key)
+            binder?.setDirectTarget(peer.id)
+            SoundFeedback.play(UiSound.PRIVATE)
+            _ui.update {
+                it.copy(
+                    channel = channel,
+                    screen = Screen.CHANNEL,
+                    minimized = false,
+                )
+            }
+            showEvent("Falando em privado com ${peer.name}")
+        } else {
+            openContactChannel(contact)
+        }
+    }
+
+    /** Fora de canais ativos, reabre o último canal do contato (precisa da pessoa lá). */
+    fun openContactChannel(contact: Contact) {
+        val code = contact.channel
+        if (!Validation.isValidRoom(code)) {
+            showEvent("${contact.name} não está em um canal ativo agora.")
+            return
+        }
+        SoundFeedback.play(UiSound.TAP)
+        _ui.update {
+            it.copy(
+                screen = Screen.HOME,
+                roomInput = code!!,
+                mode = if (contact.mode == Mode.AUTO) Mode.AUTO else Mode.INTERNET,
+            )
+        }
+        showEvent("Canal ${contact.channel} selecionado. Toque em Entrar para chamar ${contact.name}.")
     }
 
     fun openSettings() {

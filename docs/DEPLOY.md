@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.6/Radinho-1.4.6.apk> |
-| SHA-256 do APK | `c0cf22da2e159898951cb5fa509ca90df307adc0c3022d2a467d215e22eb2cd5` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.8/Radinho-1.4.8.apk> |
+| SHA-256 do APK | `26bea69f1e8844c2a63cef417b5f09f643bd7659c5ea72edc88e0091f5054a2f` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -173,6 +173,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   `VOICE_COMMUNICATION` (fallbacks), passa-baixas 6,8 kHz, high-shelf +0,5 dB,
   ganhos máximos 2,5×/2,0× e porta de ruído suave quadrática; mesmo tratamento
   em Wi‑Fi, Bluetooth, Automático e Internet (relay só encaminha).
+
+## 4.9 Publicação 1.4.8 (notificação flutuante interativa e Contatos)
+
+- APK `1.4.8` (`versionCode 13`) assinado v2 (`CN=Radinho`), 11.889.551 bytes,
+  SHA-256 `26bea69f1e8844c2a63cef417b5f09f643bd7659c5ea72edc88e0091f5054a2f`, release `v1.4.8` com asset `Radinho-1.4.8.apk`.
+- Notificação flutuante interativa quando alguém fala (Responder/Parar/Cancelar
+  sem abrir o app), página de Contatos local com Falar direto/Chamar, carrossel
+  sem corte lateral, sons e DSP 1.4.6.
 
 ## 5. Segurança e operação
 

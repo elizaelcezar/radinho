@@ -89,7 +89,8 @@ object ChannelUiPolicy {
     fun afterRadioState(currentScreen: Screen, minimized: Boolean, channelActive: Boolean): ScreenDecision =
         if (channelActive) {
             when {
-                currentScreen == Screen.SETTINGS -> ScreenDecision(Screen.SETTINGS, minimized)
+                currentScreen == Screen.SETTINGS || currentScreen == Screen.CONTACTS ->
+                    ScreenDecision(currentScreen, minimized)
                 minimized -> ScreenDecision(Screen.HOME, true)
                 else -> ScreenDecision(Screen.CHANNEL, false)
             }

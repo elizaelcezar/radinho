@@ -41,6 +41,13 @@ class Prefs(context: Context) {
             prefs.edit().putString(KEY_ROOMS, RoomBook.encode(value)).apply()
         }
 
+    /** Contatos vistos em canais (nome + último canal/modo), guardados só no aparelho. */
+    var contacts: List<Contact>
+        get() = ContactBook.parse(prefs.getString(KEY_CONTACTS, null))
+        set(value) {
+            prefs.edit().putString(KEY_CONTACTS, ContactBook.encode(value)).apply()
+        }
+
     /** Id local aleatório persistente de 8 hexadecimais para o modo Automático. */
     val node: String
         get() {
@@ -58,6 +65,7 @@ class Prefs(context: Context) {
         private const val KEY_SOUNDS = "ui_sounds"
         private const val KEY_NODE = "auto_node"
         private const val KEY_ROOMS = "saved_rooms"
+        private const val KEY_CONTACTS = "contacts"
         const val MAX_UI_NAME = 20
         const val MAX_SAVED_ROOMS = RoomBook.MAX
     }

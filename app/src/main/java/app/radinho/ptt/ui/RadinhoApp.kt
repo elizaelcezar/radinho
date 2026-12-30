@@ -330,6 +330,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                         withName { withChannelPermissions { vm.startInternetChannel() } }
                     },
                     onOpenSettings = vm::openSettings,
+                    onOpenContacts = vm::openContacts,
                     onOpenWifiHost = {
                         withName { withChannelPermissions { vm.startWifiHost() } }
                     },
@@ -383,6 +384,13 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                         Box(Modifier.fillMaxSize().background(Bg))
                     }
                 }
+
+                Screen.CONTACTS -> ContactsScreen(
+                    state = state,
+                    onBack = vm::closeContacts,
+                    onCall = vm::callContact,
+                    onOpenChannel = vm::openContactChannel,
+                )
 
                 Screen.SETTINGS -> SettingsScreen(
                     state = state,

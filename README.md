@@ -119,6 +119,18 @@ reconexão breve e explícita (“Trocando para…”).
   canal (Voltar/minimizar, copiar código/endereço, Excluir para o proprietário
   e Encerrar com confirmação), além das abas de salas no rodapé; o topo do canal
   fica só com o título/estado e o PTT continua grande na região inferior central.
+- **Contatos**: a Home tem um botão de **Contatos** com as pessoas que já
+  estiveram em canais com você (nome, último canal, disponível agora). Se a
+  pessoa estiver em um canal ativo, **Falar direto** foca o canal e ativa o
+  áudio privado nela sem criar canal novo; se não estiver, o botão reabre o
+  último canal para chamar (a pessoa precisa estar nele). Tudo salvo apenas no
+  aparelho (até 50 contatos).
+- **Notificação flutuante interativa**: quando alguém está falando em
+  qualquer canal ativo, o app mostra uma notificação heads-up com o nome de
+  quem fala e o canal; o botão **Responder** arma a resposta e abre o microfone
+  automaticamente quando o falante terminar (sem abrir o app), virando
+  **Parar** durante a sua fala. Também há **Cancelar** enquanto aguarda e a
+  notificação some quando a fala acaba.
 - **Sons da interface**: tons curtos e distintos para ações e eventos —
   pressionar/soltar o PTT (agudo/grave), entrada de novo participante (chime
   ascendente), saída, criação de sala (sequência 0‑1‑2), entrada em sala,
@@ -178,16 +190,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.6.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.6/Radinho-1.4.6.apk)
-  (também disponível em `/workspace/Radinho-1.4.6.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.8.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.8/Radinho-1.4.8.apk)
+  (também disponível em `/workspace/Radinho-1.4.8.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `c0cf22da2e159898951cb5fa509ca90df307adc0c3022d2a467d215e22eb2cd5`.
+- SHA-256 do APK final: `26bea69f1e8844c2a63cef417b5f09f643bd7659c5ea72edc88e0091f5054a2f`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.6` (versionCode 11) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.8` (versionCode 13) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -195,7 +207,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.6.apk`.
+`adb install Radinho-1.4.8.apk`.
 
 ## Como usar
 

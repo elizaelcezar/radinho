@@ -54,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -124,6 +125,7 @@ fun HomeScreen(
     onSelectRoom: (String) -> Unit,
     onEnterInternet: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenContacts: () -> Unit,
     onOpenWifiHost: () -> Unit,
     onOpenWifiJoin: () -> Unit,
     onOpenBluetoothHost: () -> Unit,
@@ -209,13 +211,26 @@ fun HomeScreen(
                     color = Cream,
                 )
             }
-            IconActionButton(
-                icon = Icons.Rounded.Settings,
-                contentDescription = "Configurações",
-                onClick = onOpenSettings,
-                background = Surface2,
+            Row(
                 modifier = Modifier.align(Alignment.TopEnd),
-            )
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                IconActionButton(
+                    icon = Icons.Rounded.People,
+                    contentDescription = "Contatos",
+                    onClick = onOpenContacts,
+                    background = Surface2,
+                    tint = Orange,
+                    size = 44.dp,
+                )
+                IconActionButton(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Configurações",
+                    onClick = onOpenSettings,
+                    background = Surface2,
+                    size = 44.dp,
+                )
+            }
         }
 
         if (update.latest != null || update.downloading || update.error != null) {

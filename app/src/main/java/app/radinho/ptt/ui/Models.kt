@@ -1,5 +1,6 @@
 package app.radinho.ptt.ui
 
+import app.radinho.ptt.data.Contact
 import app.radinho.ptt.data.SavedRoom
 import app.radinho.ptt.protocol.PeerInfo
 import app.radinho.ptt.protocol.UpdateRelease
@@ -129,7 +130,7 @@ data class ServerTestUi(
     val message: String? = null,
 )
 
-enum class Screen { HOME, CHANNEL, SETTINGS }
+enum class Screen { HOME, CHANNEL, SETTINGS, CONTACTS }
 
 data class UiState(
     val screen: Screen = Screen.HOME,
@@ -155,4 +156,6 @@ data class UiState(
     val serverError: String? = null,
     val serverTest: ServerTestUi = ServerTestUi(),
     val update: UpdateUi = UpdateUi(),
+    /** Pessoas já vistas em canais, persistidas localmente. */
+    val contacts: List<Contact> = emptyList(),
 )
