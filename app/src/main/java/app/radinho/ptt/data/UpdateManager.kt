@@ -24,10 +24,39 @@ object UpdateManager {
             setRequestProperty("User-Agent", "Radinho/${BuildConfig.VERSION_NAME}")
             instanceFollowRedirects = true
         }
+        val fromApi = try {
+            if (conn.responseCode !in 200..299) null
+            else {
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                UpdateReleaseParser.parse(body)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { conn.disconnect() }
+        }
+        if (fromApi != null) return fromApi
+        // Fallback sem API (evita limite de 60 req/h por IP): /releases/latest redireciona para a tag.
+        return fetchFromLatestRedirect()
+    }
+
+    private fun fetchFromLatestRedirect(): UpdateRelease? {
+        val conn = try {
+            (URL("https://github.com/elizaelcezar/radinho/releases/latest").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 10000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Radinho/${BuildConfig.VERSION_NAME}")
+            }
+        } catch (_: Exception) {
+            return null
+        }
         return try {
-            if (conn.responseCode !in 200..299) return null
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            UpdateReleaseParser.parse(body)
+            val code = conn.responseCode
+            if (code !in 300..399) return null
+            val location = conn.getHeaderField("Location")
+            UpdateReleaseParser.releaseFromTag(UpdateReleaseParser.tagFromReleaseLocation(location))
         } catch (_: Exception) {
             null
         } finally {

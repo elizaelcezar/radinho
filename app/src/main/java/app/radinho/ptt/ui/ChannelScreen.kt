@@ -322,7 +322,6 @@ fun ChannelScreen(
             }
             Spacer(Modifier.height(4.dp))
         }
-        }
         BottomActionBar(modifier = Modifier.fillMaxWidth()) {
             IconActionButton(
                 icon = Icons.Rounded.ArrowBack,
@@ -387,6 +386,7 @@ fun ChannelScreen(
                     maxLines = 1,
                 )
             }
+        }
         }
     }
     ownerConfirm?.let { pending ->

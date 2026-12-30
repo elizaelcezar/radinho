@@ -36,6 +36,23 @@ object UpdateReleaseParser {
         return UpdateRelease(tag, url, notes)
     }
 
+    /** Fallback sem a API do GitHub: monta a release a partir da tag do redirecionamento /releases/latest. */
+    fun releaseFromTag(rawTag: String?): UpdateRelease? {
+        val tag = rawTag?.trim()?.removePrefix("v")?.removePrefix("V")?.substringBefore('?')?.substringBefore('/')
+            ?: return null
+        if (!VERSION_RE.matches(tag)) return null
+        val url = "https://github.com/elizaelcezar/radinho/releases/download/v$tag/Radinho-$tag.apk"
+        return UpdateRelease(tag, url, null)
+    }
+
+    fun tagFromReleaseLocation(location: String?): String? {
+        val loc = location?.trim() ?: return null
+        val marker = "/releases/tag/"
+        val idx = loc.indexOf(marker)
+        if (idx < 0) return null
+        return loc.substring(idx + marker.length).substringBefore('?').substringBefore('#')
+    }
+
     private fun parts(version: String): List<Int> =
         version.trim().removePrefix("v").removePrefix("V")
             .substringBefore('-').substringBefore('+')

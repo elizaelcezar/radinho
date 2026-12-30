@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.9/Radinho-1.4.9.apk> |
-| SHA-256 do APK | `85f45c10c91b083473f082e8a31888d62540db84269ec9cb417ed1cfb2f45bb4` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.4.10/Radinho-1.4.10.apk> |
+| SHA-256 do APK | `de4df9b9844041d71e0436fa4480aa38db2387755a5f2ea06183221bcd85b5d1` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -189,6 +189,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Canal sem sobreposição da barra inferior (conteúdo com weight + cartão de
   código/endereço visível), botões compactos (Excluir/Sair sem quebra), carrossel
   sem escala/corte à esquerda e Home com Contatos/Configurações rotulados lado a lado.
+
+## 4.11 Publicação 1.4.10 (barra inferior no rodapé, Home e fallback do updater)
+
+- APK `1.4.10` (`versionCode 15`) assinado v2 (`CN=Radinho`), 11.889.559 bytes,
+  SHA-256 `de4df9b9844041d71e0436fa4480aa38db2387755a5f2ea06183221bcd85b5d1`, release `v1.4.10` com asset `Radinho-1.4.10.apk`.
+- Corrige a barra de ações do canal (estava sendo desenhada no topo por chave
+  extra no Column), compacta ícones e evita quebra em Configurações na Home;
+  fallback de atualização via redirect `/releases/latest` quando a API falha.
 
 ## 5. Segurança e operação
 

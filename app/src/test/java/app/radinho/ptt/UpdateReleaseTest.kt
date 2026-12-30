@@ -46,6 +46,20 @@ class UpdateReleaseTest {
     }
 
     @Test
+    fun fallbackReleaseFromLatestRedirectTag() {
+        val loc = "https://github.com/elizaelcezar/radinho/releases/tag/v1.4.9"
+        val tag = UpdateReleaseParser.tagFromReleaseLocation(loc)
+        val release = UpdateReleaseParser.releaseFromTag(tag)!!
+        assertEquals("1.4.9", release.version)
+        assertEquals(
+            "https://github.com/elizaelcezar/radinho/releases/download/v1.4.9/Radinho-1.4.9.apk",
+            release.apkUrl,
+        )
+        assertNull(UpdateReleaseParser.releaseFromTag("v?x=1"))
+        assertNull(UpdateReleaseParser.tagFromReleaseLocation("https://github.com/foo"))
+    }
+
+    @Test
     fun comparesVersionsNumerically() {
         assertTrue(UpdateReleaseParser.isNewer("1.3.0", "1.2.0"))
         assertTrue(UpdateReleaseParser.isNewer("1.10.0", "1.9.9"))

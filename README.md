@@ -120,8 +120,9 @@ reconexão breve e explícita (“Trocando para…”).
   e Encerrar com confirmação), além das abas de salas no rodapé; o topo do canal
   fica só com o título/estado e o PTT continua grande na região inferior central.
 - **Home com ações claras**: **Contatos** e **Configurações** ficam em dois
-  botões rotulados lado a lado abaixo do logo, e a barra inferior mantém
-  **Criar ou entrar em outro canal**.
+  botões compactos rotulados lado a lado abaixo do logo (sem quebra de linha),
+  e a barra inferior mantém **Criar ou entrar em outro canal**; no canal, a
+  barra de ações fica sempre no rodapé, sem sobrepor o conteúdo.
 - **Canal sem cortes**: os cartões do carrossel não usam mais escala que
   cortava a borda esquerda; “Todos” ficou mais largo e com texto curto, e o
   carrossel mantém altura fixa sem esconder o PTT ou a barra inferior.
@@ -173,7 +174,9 @@ reconexão breve e explícita (“Trocando para…”).
   no GitHub ao abrir, ao voltar para o app (com intervalo mínimo de 60 s) e
   quando a internet volta; assim que há um APK mais novo que o instalado,
   mostra imediatamente no topo da Home o cartão **“Nova versão X disponível”**
-  (e também em **Configurações → Atualização**). O botão **Baixar e atualizar** baixa o APK para o
+  (e também em **Configurações → Atualização**). Se a API do GitHub falhar/limitar,
+  o app usa o redirecionamento da página `/releases/latest` como fallback para
+  ainda descobrir a versão e montar o link do APK. O botão **Baixar e atualizar** baixa o APK para o
   armazenamento privado do app, mostra o progresso e abre o instalador do
   Android (o sistema pede a confirmação e, na primeira vez, a permissão para
   instalar apps desta origem). Também há o botão **Verificar atualização**.
@@ -196,16 +199,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.4.9.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.9/Radinho-1.4.9.apk)
-  (também disponível em `/workspace/Radinho-1.4.9.apk` neste ambiente e em
+- **Download público:** [Radinho-1.4.10.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.10/Radinho-1.4.10.apk)
+  (também disponível em `/workspace/Radinho-1.4.10.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `85f45c10c91b083473f082e8a31888d62540db84269ec9cb417ed1cfb2f45bb4`.
+- SHA-256 do APK final: `de4df9b9844041d71e0436fa4480aa38db2387755a5f2ea06183221bcd85b5d1`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.9` (versionCode 14) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.10` (versionCode 15) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -213,7 +216,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.9.apk`.
+`adb install Radinho-1.4.10.apk`.
 
 ## Como usar
 

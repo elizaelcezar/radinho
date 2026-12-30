@@ -217,16 +217,16 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SecondaryButton(
+            HomeShortcutButton(
                 text = "Contatos",
-                onClick = onOpenContacts,
                 icon = Icons.Rounded.People,
+                onClick = onOpenContacts,
                 modifier = Modifier.weight(1f),
             )
-            SecondaryButton(
+            HomeShortcutButton(
                 text = "Configurações",
-                onClick = onOpenSettings,
                 icon = Icons.Rounded.Settings,
+                onClick = onOpenSettings,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -490,6 +490,47 @@ fun HomeScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun HomeShortcutButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Surface2, Surface1)))
+            .border(1.dp, OutlineDark, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = text },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Orange,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                color = Cream,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
