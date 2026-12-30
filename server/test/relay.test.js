@@ -344,7 +344,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.1.0');
+  assert.equal(pkg.version, '1.2.0');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -372,7 +372,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.1.0',
+    version: '1.2.0',
     rooms: 0,
     clients: 0,
   });
@@ -381,7 +381,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.1.0');
+  assert.equal(root.json.version, '1.2.0');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -513,7 +513,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   const welcome = await a.waitJson((m) => m.t === 'welcome');
   assert.deepEqual(welcome, { t: 'welcome', v: 1, id: 1234, room: '123456' });
   const presence = await a.waitJson((m) => m.t === 'presence');
-  assert.deepEqual(presence, { t: 'presence', v: 1, peers: [{ id: 1234, name: 'Ana' }] });
+  assert.deepEqual(presence, { t: 'presence', v: 1, peers: [{ id: 1234, name: 'Ana' }], owner: 1234 });
   // welcome deve vir antes de presence, sem mensagens extras.
   assert.deepEqual(
     a.jsonMessages().map((m) => m.t),
@@ -525,7 +525,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.1.0',
+    version: '1.2.0',
     rooms: 1,
     clients: 1,
   });
@@ -552,10 +552,10 @@ test('dois clientes: presence completa e estável, atualizada na saída', async 
   ];
   // A recebe presence #2 com os dois, na ordem de entrada.
   const pa = await waitPresence(a, expected, 2);
-  assert.deepEqual(pa, { t: 'presence', v: 1, peers: expected });
+  assert.deepEqual(pa, { t: 'presence', v: 1, peers: expected, owner: 100 });
   // B recebe welcome e depois presence com todos (incluindo ele mesmo).
   const pb = await waitPresence(b, expected, 1);
-  assert.deepEqual(pb, { t: 'presence', v: 1, peers: expected });
+  assert.deepEqual(pb, { t: 'presence', v: 1, peers: expected, owner: 100 });
   assert.deepEqual(
     b.jsonMessages().map((m) => m.t),
     ['welcome', 'presence'],
@@ -1758,4 +1758,90 @@ test('logs: só eventos agregados/técnicos, sem nomes, salas, áudio ou IPs', a
   assert.ok(shutdown.connectionsTotal >= 1);
   assert.equal(typeof shutdown.audioFramesAccepted, 'number');
   assert.ok(shutdown.audioFramesAccepted >= 1);
+});
+
+test('proprietário: primeiro a entrar é dono, remove (kick), transfere ao sair e não-owner é recusado', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  const c = await ctx.connect();
+  await helloOk(a, '717171', 1, 'Ana');
+  await helloOk(b, '717171', 2, 'Bia');
+  await helloOk(c, '717171', 3, 'Caio');
+  const pa = await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }, { id: 3, name: 'Caio' }], 3);
+  assert.equal(pa.owner, 1);
+  await waitPresence(b, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }, { id: 3, name: 'Caio' }], 2);
+  await waitPresence(c, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }, { id: 3, name: 'Caio' }], 1);
+
+  // Não-owner recebe not_owner e continua conectado.
+  await c.sendJson({ t: 'kick', v: 1, target: 1 });
+  const denied = await c.waitJson((m) => m.t === 'error' && m.code === 'not_owner', 'not_owner');
+  assert.ok(denied);
+  assert.equal(c.closed, null);
+  // Alvo inválido/self é ignorado sem derrubar ninguém.
+  await a.sendJson({ t: 'kick', v: 1, target: 1 });
+  await a.sendJson({ t: 'kick', v: 1, target: 999 });
+
+  await a.sendJson({ t: 'kick', v: 1, target: 2 });
+  await expectError(b, 'kicked', 1008);
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 3, name: 'Caio' }], 4);
+  await waitPresence(c, [{ id: 1, name: 'Ana' }, { id: 3, name: 'Caio' }], 2);
+
+  // Dono sai: próximo participante (Caio, id 3) vira dono no presence.
+  await a.close();
+  const pc = await waitPresence(c, [{ id: 3, name: 'Caio' }], 3);
+  assert.equal(pc.owner, 3);
+  const d = await ctx.connect();
+  await helloOk(d, '717171', 4, 'Dora');
+  const pd = await waitPresence(d, [{ id: 3, name: 'Caio' }, { id: 4, name: 'Dora' }], 1);
+  assert.equal(pd.owner, 3);
+  await c.sendJson({ t: 'kick', v: 1, target: 4 });
+  await expectError(d, 'kicked', 1008);
+});
+
+test('bloqueio: owner bloqueia por id/nome; bloqueado é removido e não volta com mesmo id/nome', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  await helloOk(a, '727272', 1, 'Ana');
+  await helloOk(b, '727272', 2, 'Bia');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 2);
+  await waitPresence(b, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 1);
+  await a.sendJson({ t: 'block', v: 1, target: 2 });
+  await expectError(b, 'blocked', 1008);
+  await waitPresence(a, [{ id: 1, name: 'Ana' }], 3);
+
+  const b2 = await ctx.connect();
+  await b2.sendJson({ t: 'hello', v: 1, room: '727272', id: 2, name: 'Outro' });
+  await expectError(b2, 'blocked', 1008);
+  const b3 = await ctx.connect();
+  await b3.sendJson({ t: 'hello', v: 1, room: '727272', id: 55, name: 'Bia' });
+  await expectError(b3, 'blocked', 1008);
+
+  // Nome/id diferentes continuam podendo entrar na mesma sala.
+  const c = await ctx.connect();
+  await helloOk(c, '727272', 3, 'Caio');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 3, name: 'Caio' }], 4);
+});
+
+test('excluir sala: só owner; todos recebem room_deleted, fecham e a sala some do relay', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  await helloOk(a, '737373', 1, 'Ana');
+  await helloOk(b, '737373', 2, 'Bia');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 2);
+  await waitPresence(b, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 1);
+
+  await b.sendJson({ t: 'delete', v: 1 });
+  const denied = await b.waitJson((m) => m.t === 'error' && m.code === 'not_owner', 'not_owner');
+  assert.ok(denied);
+  assert.equal(b.closed, null);
+
+  await a.sendJson({ t: 'delete', v: 1 });
+  await expectError(a, 'room_deleted', 1008);
+  const errB = await b.waitJson((m) => m.t === 'error' && m.code === 'room_deleted', 'room_deleted');
+  assert.equal(errB.code, 'room_deleted');
+  assert.equal((await b.waitClose()).code, 1008);
+  await waitForHealth(ctx, { rooms: 0, clients: 0 });
 });

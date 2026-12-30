@@ -6,6 +6,10 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +62,23 @@ import app.radinho.ptt.ui.theme.Orange
 import app.radinho.ptt.ui.theme.OutlineDark
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
+
+
+/** Fundo escuro com brilho radial laranja (identidade visual do Radinho). */
+fun Modifier.radinhoBackground(): Modifier = drawBehind {
+    drawRect(
+        brush = Brush.verticalGradient(
+            listOf(Color(0xFF172031), Bg, Color(0xFF05070B))
+        )
+    )
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(Orange.copy(alpha = 0.13f), Color.Transparent),
+            center = Offset(size.width * 0.5f, size.height * 0.20f),
+            radius = size.width * 0.9f,
+        )
+    )
+}
 
 fun modeIcon(mode: Mode): ImageVector = when (mode) {
     Mode.AUTO -> Icons.Rounded.AutoAwesome
@@ -119,7 +140,14 @@ fun PrimaryButton(
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp),
+            .heightIn(min = 56.dp)
+            .shadow(
+                elevation = if (enabled) 14.dp else 0.dp,
+                shape = RoundedCornerShape(18.dp),
+                clip = false,
+                ambientColor = Orange.copy(alpha = 0.45f),
+                spotColor = Orange.copy(alpha = 0.45f),
+            ),
         shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Orange,
@@ -248,13 +276,15 @@ fun PanelCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = Surface1,
-        border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.6f)),
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Surface2, Surface1)))
+            .border(1.dp, OutlineDark.copy(alpha = 0.85f), shape)
     ) {
-        Box(Modifier.padding(18.dp)) { content() }
+        Box(Modifier.padding(16.dp)) { content() }
     }
 }
 

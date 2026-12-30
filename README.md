@@ -86,6 +86,23 @@ reconexão breve e explícita (“Trocando para…”).
 - **Servidor de voz incluído** em [`server/`](server/README.md): Node.js 20+,
   dependência única `ws`, sem banco, sem gravação, logs sem PII, Dockerfile
   non-root com healthcheck.
+- **Proprietário da sala**: o primeiro a entrar vira proprietário (o cargo
+  transfere para o próximo ao sair). Na tela do canal ele vê **PROPRIETÁRIO** e
+  pode **remover** um participante (kick), **bloquear** (não volta àquela sala
+  com o mesmo id/nome, em memória) ou **excluir a sala**, desconectando todos.
+  As ações pedem confirmação e funcionam no Automático local e na Internet.
+- **Atualização dentro do app**: o Radinho consulta a última release pública
+  no GitHub e, quando há um APK mais novo que a versão instalada, mostra um
+  cartão **“Nova versão X disponível”** na Home e em **Configurações →
+  Atualização**. O botão **Baixar e atualizar** baixa o APK para o
+  armazenamento privado do app, mostra o progresso e abre o instalador do
+  Android (o sistema pede a confirmação e, na primeira vez, a permissão para
+  instalar apps desta origem). Também há o botão **Verificar atualização**.
+- **Visual repaginado (minimalista)**: tema azul-escuro profundo com brilho
+  radial laranja discreto, símbolo da marca com pulso suave, cartões de modo em
+  gradiente, radar/órbitas animadas no botão de falar, barras de voz animadas e
+  botões/abas com animações suaves, sem telas ou textos extras — mantendo a
+  usabilidade e a acessibilidade.
 - **Privacidade**: sem contas, rastreamento ou analytics. Bluetooth e Wi‑Fi
   local não saem da rede local. No modo Internet o áudio passa pelo servidor
   configurado, sem ser gravado. O áudio direto (`0x03`) continua restrito à
@@ -93,16 +110,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 ## Instalação
 
-- **Download público:** [Radinho-1.2.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.2.0/Radinho-1.2.0.apk)
-  (também disponível em `/workspace/Radinho-1.2.0.apk` neste ambiente e em
+- **Download público:** [Radinho-1.3.0.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.3.0/Radinho-1.3.0.apk)
+  (também disponível em `/workspace/Radinho-1.3.0.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`.
+- SHA-256 do APK final: `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.2.0` (versionCode 3) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.3.0` (versionCode 4) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -110,7 +127,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.2.0.apk`.
+`adb install Radinho-1.3.0.apk`.
 
 ## Como usar
 
@@ -391,9 +408,11 @@ npm start          # http://0.0.0.0:8080 (ou PORT/HOST)
 
 ## Versão
 
-`1.2.0` — várias salas ativas simultâneas em abas (todas conectadas), modo
-Internet como padrão quando há conexão e modos locais sugeridos só offline,
-indicação clara de “para todos” × “privado”, botões de participantes maiores e
-animados, áudio direto (`0x03`/`dm`), salas isoladas e salvas sem duplicatas,
-DSP de voz, serviço em primeiro plano, fallback Internet com reconexão e
-servidor relay `1.1.0`.
+`1.3.0` — proprietário da sala (remover/bloquear/excluir), visual minimalista repaginado com efeitos (fundo com brilho radial
+discreto, símbolo com pulso suave, cartões em gradiente, radar/órbitas
+animadas e barras de voz),
+atualização in-app com verificação no GitHub, download do APK com progresso e
+instalador do Android, além de várias salas ativas em abas, Internet como
+padrão quando há conexão, privado × todos claros, áudio direto (`0x03`/`dm`),
+salas isoladas e salvas sem duplicatas, DSP de voz, serviço em primeiro plano,
+fallback Internet com reconexão e servidor relay `1.1.0`.

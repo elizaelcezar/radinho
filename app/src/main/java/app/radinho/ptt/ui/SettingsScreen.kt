@@ -27,7 +27,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.ui.components.IconActionButton
+import app.radinho.ptt.ui.components.PrimaryButton
+import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.components.SecondaryButton
 import app.radinho.ptt.ui.components.SectionLabel
 import app.radinho.ptt.ui.theme.Bg
@@ -80,6 +84,8 @@ fun SettingsScreen(
     onSaveServer: (String) -> Boolean,
     onTestServer: (String) -> Unit,
     onTapToTalkChange: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
 ) {
     var serverDraft by remember { mutableStateOf(state.serverUrl) }
     var serverSaved by remember { mutableStateOf(false) }
@@ -108,7 +114,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .radinhoBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -277,6 +283,85 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(24.dp))
+        SectionLabel("Atualização")
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = Surface1,
+            border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.6f)),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = "Versão instalada: ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Cream,
+                )
+                val latest = state.update.latest
+                if (latest != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Nova versão ${latest.version} disponível",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Mint,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Baixe o APK e confirme a instalação no Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CreamMuted,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (state.update.downloading) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                progress = { state.update.progress / 100f },
+                                modifier = Modifier.size(20.dp),
+                                color = Mint,
+                                strokeWidth = 2.5.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Baixando… ${state.update.progress}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Mint,
+                            )
+                        }
+                    } else {
+                        PrimaryButton(
+                            text = "Baixar e atualizar",
+                            onClick = onDownloadUpdate,
+                            icon = Icons.Rounded.Download,
+                        )
+                    }
+                } else if (state.update.upToDate == true) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Você está na versão mais recente.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Mint,
+                    )
+                }
+                if (state.update.error != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = state.update.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ErrorRed,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    text = if (state.update.checking) "Verificando…" else "Verificar atualização",
+                    onClick = onCheckUpdate,
+                    enabled = !state.update.checking && !state.update.downloading,
+                    icon = Icons.Rounded.SystemUpdate,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
         SectionLabel("Privacidade")
         Spacer(Modifier.height(8.dp))
         Surface(
@@ -335,7 +420,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(28.dp))
         Text(
-            text = "Radinho 1.0.0",
+            text = "Radinho ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodySmall,
             color = CreamMuted.copy(alpha = 0.8f),
             textAlign = TextAlign.Center,

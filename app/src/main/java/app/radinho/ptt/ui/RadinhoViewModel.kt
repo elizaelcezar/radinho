@@ -18,8 +18,10 @@ import app.radinho.ptt.data.Prefs
 import app.radinho.ptt.data.RelayConfig
 import app.radinho.ptt.data.RoomBook
 import app.radinho.ptt.data.SavedRoom
+import app.radinho.ptt.data.UpdateManager
 import app.radinho.ptt.protocol.Discovery
 import app.radinho.ptt.protocol.ServerUrl
+import app.radinho.ptt.protocol.UpdateReleaseParser
 import app.radinho.ptt.protocol.Validation
 import app.radinho.ptt.service.ChannelUiPolicy
 import app.radinho.ptt.service.RadioService
@@ -27,7 +29,9 @@ import app.radinho.ptt.service.RadioState
 import app.radinho.ptt.transport.ServerTester
 import app.radinho.ptt.transport.WifiDiscovery
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -91,6 +95,59 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     init {
         bindIfRunning()
         watchConnectivity()
+        checkForUpdate(manual = false)
+    }
+
+    /** Verifica no GitHub se há release com APK mais novo que o BuildConfig.VERSION_NAME. */
+    fun checkForUpdate(manual: Boolean = true) {
+        val state = _ui.value.update
+        if (state.checking || state.downloading) return
+        _ui.update { it.copy(update = it.update.copy(checking = true, error = null, upToDate = null)) }
+        viewModelScope.launch {
+            val latest = withContext(Dispatchers.IO) { UpdateManager.fetchLatest() }
+            val newer = latest?.takeIf { UpdateReleaseParser.isNewer(it.version, BuildConfig.VERSION_NAME) }
+            _ui.update { ui ->
+                ui.copy(
+                    update = ui.update.copy(
+                        checking = false,
+                        latest = newer,
+                        upToDate = if (latest == null) null else newer == null,
+                        error = if (latest == null && manual) {
+                            "Não foi possível verificar a atualização. Verifique sua internet."
+                        } else null,
+                    )
+                )
+            }
+        }
+    }
+
+    /** Baixa o APK mais recente e abre o instalador do Android. */
+    fun downloadUpdate() {
+        val release = _ui.value.update.latest ?: return
+        if (_ui.value.update.downloading) return
+        _ui.update { it.copy(update = it.update.copy(downloading = true, progress = 0, error = null)) }
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    UpdateManager.download(getApplication(), release) { pct ->
+                        _ui.update { it.copy(update = it.update.copy(progress = pct)) }
+                    }
+                }
+                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 100)) }
+                try {
+                    UpdateManager.install(getApplication(), file)
+                } catch (_: Exception) {
+                    _ui.update { it.copy(update = it.update.copy(error = "Não foi possível abrir o instalador.")) }
+                    showEvent("Não foi possível abrir o instalador.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _ui.update {
+                    it.copy(update = it.update.copy(downloading = false, error = "Não foi possível baixar o APK. Tente novamente."))
+                }
+            }
+        }
     }
 
     private fun hasInternet(): Boolean = try {
@@ -520,6 +577,19 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDirectTarget(peerId: Int?) {
         binder?.setDirectTarget(peerId)
+    }
+
+    fun kickPeer(peerId: Int) {
+        binder?.kickPeer(peerId)
+    }
+
+    fun blockPeer(peerId: Int) {
+        binder?.blockPeer(peerId)
+    }
+
+    fun deleteRoom() {
+        val b = binder
+        if (b != null) b.deleteRoom() else RadioService.requestLeave(getApplication())
     }
 
     // ---------- Descoberta Wi-Fi ----------

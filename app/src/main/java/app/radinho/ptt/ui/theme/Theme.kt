@@ -11,20 +11,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val Bg = Color(0xFF0E100F)
-val Surface1 = Color(0xFF181B19)
-val Surface2 = Color(0xFF232724)
-val Surface3 = Color(0xFF2C312D)
-val Cream = Color(0xFFF3F0E8)
-val CreamMuted = Color(0xFFA8A69E)
-val Orange = Color(0xFFFF6B2C)
-val OrangeSoft = Color(0x26FF6B2C)
-val Mint = Color(0xFF7BE0AD)
-val MintSoft = Color(0x267BE0AD)
-val PrivateBlue = Color(0xFF7AA2FF)
-val PrivateBlueSoft = Color(0x267AA2FF)
-val ErrorRed = Color(0xFFFF6B6B)
-val OutlineDark = Color(0xFF343A35)
+val Bg = Color(0xFF07090E)
+val Surface1 = Color(0xFF10141D)
+val Surface2 = Color(0xFF151B26)
+val Surface3 = Color(0xFF1D2533)
+val Cream = Color(0xFFF5F6FB)
+val CreamMuted = Color(0xFF9AA1B2)
+val Orange = Color(0xFFFF790D)
+val OrangeSoft = Color(0x26FF790D)
+val Mint = Color(0xFF4BE28A)
+val MintSoft = Color(0x264BE28A)
+val PrivateBlue = Color(0xFF36AAFF)
+val PrivateBlueSoft = Color(0x2636AAFF)
+val ErrorRed = Color(0xFFFF6573)
+val OutlineDark = Color(0xFF303746)
 
 private val RadinhoColors = darkColorScheme(
     primary = Orange,

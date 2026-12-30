@@ -146,6 +146,17 @@ class ChannelSession(
         }
     }
 
+    /** Comandos do proprietário da sala. */
+    fun kickPeer(peerId: Int) = sendJsonControl(Messages.kick(peerId))
+    fun blockPeer(peerId: Int) = sendJsonControl(Messages.block(peerId))
+    fun deleteRoom() = sendJsonControl(Messages.deleteRoom())
+
+    private fun sendJsonControl(payloadText: String) {
+        if (closed || ended.get()) return
+        val payload = payloadText.toByteArray(Charsets.UTF_8)
+        scope.launch(Dispatchers.IO) { runCatching { transport?.send(payload) } }
+    }
+
     /** Mudo/restaura a reprodução (perda de foco de áudio). Vale também para antes de start(). */
     fun setPlaybackMuted(muted: Boolean) {
         playbackMuted = muted
@@ -257,6 +268,7 @@ class ChannelSession(
                             remoteSpeakerId = null,
                             directTargetId = null,
                             peers = emptyList(),
+                            ownerId = null,
                         )
                     }
                     directTargetId = null
@@ -290,6 +302,7 @@ class ChannelSession(
                                 phase = ChannelPhase.CONNECTING,
                                 reconnecting = true,
                                 peers = emptyList(),
+                            ownerId = null,
                                 receiving = false,
                                 receivingDirect = false,
                                 remoteSpeakerId = null,
@@ -318,6 +331,7 @@ class ChannelSession(
                                 phase = ChannelPhase.CONNECTING,
                                 reconnecting = true,
                                 peers = emptyList(),
+                            ownerId = null,
                                 receiving = false,
                                 receivingDirect = false,
                                 remoteSpeakerId = null,
@@ -414,7 +428,7 @@ class ChannelSession(
             }
             if (!LocalHub.isJsonFrame(frame)) continue
             when (val msg = Messages.parseServerMessage(frame.toString(Charsets.UTF_8))) {
-                is ServerMessage.Presence -> onPresence(msg.peers)
+                is ServerMessage.Presence -> onPresence(msg.peers, msg.ownerId)
                 is ServerMessage.Busy -> onBusy()
                 is ServerMessage.ErrorMsg -> return Messages.errorMessageFor(msg.code, msg.message)
                 else -> Unit // welcome repetido, pong e desconhecidas são ignorados
@@ -423,7 +437,7 @@ class ChannelSession(
         return null
     }
 
-    private fun onPresence(peers: List<PeerInfo>) {
+    private fun onPresence(peers: List<PeerInfo>, ownerId: Int?) {
         val hasSelf = peers.any { it.id == myId }
         val normalized = if (hasSelf) peers else peers + PeerInfo(myId, config.name)
         val others = normalized.count { it.id != myId }
@@ -440,6 +454,7 @@ class ChannelSession(
                 receivingDirect = if (speakerStillHere) current.receivingDirect else false,
                 remoteSpeakerId = if (speakerStillHere) current.remoteSpeakerId else null,
                 directTargetId = if (targetStillHere) directTargetId else null,
+                ownerId = ownerId,
             )
         }
     }

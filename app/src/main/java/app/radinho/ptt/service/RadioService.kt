@@ -112,6 +112,9 @@ class RadioService : Service() {
         fun stopTalking() = this@RadioService.stopTalking()
         fun toggleTalking() = this@RadioService.toggleTalking()
         fun setDirectTarget(peerId: Int?) = this@RadioService.setDirectTarget(peerId)
+        fun kickPeer(peerId: Int) = this@RadioService.kickPeer(peerId)
+        fun blockPeer(peerId: Int) = this@RadioService.blockPeer(peerId)
+        fun deleteRoom() = this@RadioService.deleteRoom()
         fun leaveChannel(key: String? = null) = this@RadioService.leaveChannel(key)
         fun selectChannel(key: String?) = this@RadioService.selectChannel(key)
     }
@@ -187,6 +190,18 @@ class RadioService : Service() {
     fun setDirectTarget(peerId: Int?) {
         val slot = focusedSlot() ?: return
         slot.session?.setDirectTarget(peerId) ?: slot.autoController?.setDirectTarget(peerId)
+    }
+
+    fun kickPeer(peerId: Int) {
+        focusedSlot()?.session?.kickPeer(peerId)
+    }
+
+    fun blockPeer(peerId: Int) {
+        focusedSlot()?.session?.blockPeer(peerId)
+    }
+
+    fun deleteRoom() {
+        focusedSlot()?.session?.deleteRoom()
     }
 
     fun selectChannel(key: String?) {

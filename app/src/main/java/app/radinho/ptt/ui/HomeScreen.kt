@@ -3,6 +3,14 @@ package app.radinho.ptt.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,8 +51,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,7 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -81,6 +94,7 @@ import app.radinho.ptt.ui.components.PrimaryButton
 import app.radinho.ptt.ui.components.RadioMark
 import app.radinho.ptt.ui.components.SecondaryButton
 import app.radinho.ptt.ui.components.modeIcon
+import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.theme.Bg
 import app.radinho.ptt.ui.theme.Cream
 import app.radinho.ptt.ui.theme.CreamMuted
@@ -90,6 +104,7 @@ import app.radinho.ptt.ui.theme.OrangeSoft
 import app.radinho.ptt.ui.theme.OutlineDark
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
+import app.radinho.ptt.ui.theme.Surface3
 
 @Composable
 fun HomeScreen(
@@ -107,12 +122,14 @@ fun HomeScreen(
     onOpenChannel: (String) -> Unit,
     onEndChannel: (String) -> Unit,
     onEnterAuto: (String?) -> Unit,
+    update: UpdateUi,
+    onDownloadUpdate: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .radinhoBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -120,14 +137,35 @@ fun HomeScreen(
             .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(10.dp))
+        val brandPulse by rememberInfiniteTransition(label = "brandPulse").animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "brandGlow",
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioMark(modifier = Modifier.size(32.dp))
-            Spacer(Modifier.width(9.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .graphicsLayer {
+                        scaleX = brandPulse
+                        scaleY = brandPulse
+                    }
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFFFAD34), Color(0xFFFF6800)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                RadioMark(modifier = Modifier.size(25.dp), color = Color(0xFF1B0E04), dotColor = Color(0xFF1B0E04))
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = "Radinho",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 23.sp,
                 color = Cream,
             )
             Spacer(Modifier.weight(1f))
@@ -135,7 +173,7 @@ fun HomeScreen(
                 icon = Icons.Rounded.Settings,
                 contentDescription = "Configurações",
                 onClick = onOpenSettings,
-                background = Surface1,
+                background = Surface2,
             )
         }
 
@@ -146,6 +184,14 @@ fun HomeScreen(
             color = Cream,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        if (update.latest != null || update.downloading || update.error != null) {
+            Spacer(Modifier.height(14.dp))
+            UpdateBanner(
+                update = update,
+                onDownload = onDownloadUpdate,
+            )
+        }
 
         Spacer(Modifier.height(16.dp))
         // Com internet, o padrão é Internet e os modos locais ficam ocultos. Sem
@@ -249,6 +295,74 @@ fun HomeScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+/** Cartão de nova versão com download/instalação do APK. */
+@Composable
+private fun UpdateBanner(update: UpdateUi, onDownload: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF1B2A1E), Surface1)))
+            .border(1.5.dp, Mint.copy(alpha = 0.75f), shape)
+            .padding(16.dp),
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = Mint,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = update.latest?.let { "Nova versão ${it.version} disponível" } ?: "Atualização do Radinho",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Cream,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = when {
+                            update.downloading -> "Baixando APK… ${update.progress}%"
+                            update.error != null -> update.error
+                            else -> "Baixe e instale o APK mais recente."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (update.error != null) Color(0xFFFFA6AE) else CreamMuted,
+                    )
+                }
+            }
+            if (update.latest != null) {
+                Spacer(Modifier.height(12.dp))
+                if (update.downloading) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            progress = { update.progress / 100f },
+                            modifier = Modifier.size(22.dp),
+                            color = Mint,
+                            strokeWidth = 2.5.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "${update.progress}% baixado",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Mint,
+                        )
+                    }
+                } else {
+                    PrimaryButton(
+                        text = "Baixar e atualizar",
+                        onClick = onDownload,
+                        icon = Icons.Rounded.Download,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -360,54 +474,71 @@ private fun ModeCard(
         animationSpec = tween(170),
         label = "modeBorder",
     )
-    val container by animateColorAsState(
-        targetValue = if (selected) Color(0xFF1F1B16) else Surface1,
-        animationSpec = tween(170),
-        label = "modeContainer",
+    val containerBrush = if (selected) {
+        Brush.linearGradient(listOf(Color(0xFF2A1C12), Color(0xFF11151D)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFF171D29), Color(0xFF0C1119)))
+    }
+    val cardScale by animateFloatAsState(
+        targetValue = if (selected) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "modeScale",
     )
-    Surface(
+    Box(
         modifier = modifier
-            .heightIn(min = 80.dp)
+            .heightIn(min = 92.dp)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .clip(RoundedCornerShape(22.dp))
+            .background(containerBrush)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(22.dp),
-        color = container,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Orange else Surface2),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = modeIcon(mode),
-                        contentDescription = null,
-                        tint = if (selected) Bg else Cream,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = mode.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp),
-                    color = Cream,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        if (selected) {
+                            Brush.linearGradient(listOf(Color(0xFFFFAD34), Color(0xFFFF6800)))
+                        } else {
+                            Brush.linearGradient(listOf(Surface3, Surface2))
+                        }
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = modeIcon(mode),
+                    contentDescription = null,
+                    tint = if (selected) Color(0xFF1B0E04) else Cream,
+                    modifier = Modifier.size(23.dp),
                 )
             }
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(9.dp))
+            Text(
+                text = mode.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                color = Cream,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = mode.legend,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = if (selected) CreamMuted else CreamMuted.copy(alpha = 0.9f),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                color = CreamMuted,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

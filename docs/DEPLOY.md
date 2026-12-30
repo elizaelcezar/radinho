@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.2.0/Radinho-1.2.0.apk> |
-| SHA-256 do APK | `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/download/v1.3.0/Radinho-1.3.0.apk> |
+| SHA-256 do APK | `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -111,6 +111,16 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   todos” × “privado” e cartões de participantes maiores e animados.
 - O protocolo e o relay não mudaram nesta versão (relay permanece `1.1.0`,
   39/39 testes); o healthcheck público continua respondendo `version: 1.1.0`.
+
+## 4.3 Publicação 1.3.0 (visual minimalista, atualização in-app e proprietário da sala)
+
+- Relay atualizado para `1.2.0` (presence com `owner`, `kick`/`block`/`delete`,
+  bloqueio por id/nome em memória e transferência de proprietário); 42/42 testes.
+- APK `1.3.0` (`versionCode 4`) assinado v2 (`CN=Radinho`), 11.839.447 bytes,
+  SHA-256 `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`, release `v1.3.0` com asset `Radinho-1.3.0.apk` e cópia em
+  `/workspace/Radinho-1.3.0.apk`.
+- Inclui visual minimalista repaginado, atualização in-app (GitHub latest +
+  download/instalação via FileProvider) e controles do proprietário da sala.
 
 ## 5. Segurança e operação
 

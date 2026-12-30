@@ -43,10 +43,10 @@ Verificação rápida com o servidor rodando:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
-# {"ok":true,"service":"radinho-relay","version":"1.1.0","rooms":0,"clients":0}
+# {"ok":true,"service":"radinho-relay","version":"1.2.0","rooms":0,"clients":0}
 
 curl -i http://127.0.0.1:8080/
-# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.1.0","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
+# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.0","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
 ```
 
 Exemplo mínimo de cliente local (salve como `cliente.mjs` dentro de `server/`
@@ -106,7 +106,7 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 
 | Rota | Método | Resposta |
 | --- | --- | --- |
-| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.1.0","rooms":<n>,"clients":<n>}` |
+| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.0","rooms":<n>,"clients":<n>}` |
 | `/` | `GET` (ou `HEAD`) | `200` com nome, versão, protocolo e endpoints. |
 | qualquer outra rota | — | `404` JSON `{"t":"error","code":"not_found",...}`. |
 | `/` ou `/health` com outro método | — | `405` JSON `{"t":"error","code":"method_not_allowed",...}`. |
@@ -147,6 +147,18 @@ Cliente → servidor: `hello` (primeira e única), `ping` (→ `{"t":"pong","v":
 `dm` (destino do áudio direto; `to:0` limpa) e pacotes binários de áudio de sala
 (`0x01`) ou direto (`0x03`). `hello` repetido, JSON inválido após o hello e tipos
 desconhecidos são ignorados.
+
+### Proprietário da sala (`kick` / `block` / `delete`)
+
+- `presence` inclui `owner` (id do proprietário). O primeiro participante da
+  sala é o proprietário; ao sair, o próximo na ordem de entrada assume.
+- `{"t":"kick","v":1,"target":<id>}` remove o alvo (`error`/`kicked`, close 1008).
+- `{"t":"block","v":1,"target":<id>}` remove e bloqueia o alvo
+  (`error`/`blocked`); nova entrada na mesma sala com o mesmo id ou nome é
+  recusada com `blocked` (bloqueio em memória enquanto a sala existir; sem
+  contas, não é autenticação forte).
+- `{"t":"delete","v":1}` apaga a sala e fecha todos com `error`/`room_deleted`.
+- Comandos de não-proprietário recebem `error`/`not_owner` e não alteram a sala.
 
 ### Áudio direto (`dm` + `0x03`)
 
@@ -377,6 +389,8 @@ porta efêmera (`127.0.0.1:0`) e clientes `ws`:
 - presença com 2 clientes, ordem estável e atualização na saída;
 - relay de áudio: `senderId` sobrescrito, 325 bytes preservados, sem eco;
 - isolamento entre salas (presença, áudio e floor);
+- proprietário: primeiro a entrar é dono, `kick`/`block`/`delete`, `not_owner`,
+  bloqueio por id/nome e transferência de dono ao sair;
 - áudio direto: `dm` roteia `0x03` só ao destino (sem eco/aos demais), `dm 0`
   volta ao broadcast, comando inválido/inexistente/de outra sala/self é
   fail-closed, destino que sai limpa o alvo e permite novo `dm`, contadores

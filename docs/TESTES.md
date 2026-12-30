@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.2.0
+# Testes e QA — Radinho 1.3.0
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -8,10 +8,10 @@ depende de aparelhos físicos.
 
 | Frente | Resultado |
 | --- | --- |
-| Servidor relay (`server/`) | **39/39 testes** de integração passando (inclui `dm`/`0x03` e isolamento de salas); `npm audit --omit=dev` sem vulnerabilidades; 1.0.0 aprovado com ressalvas operacionais |
-| App Android — testes JVM | **87/87 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo e rótulos de abas |
+| Servidor relay (`server/`) | **42/42 testes** de integração passando (inclui `dm`/`0x03`, isolamento de salas e proprietário `kick`/`block`/`delete`); `npm audit --omit=dev` sem vulnerabilidades; relay 1.2.0 |
+| App Android — testes JVM | **91/91 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, comandos do proprietário e parser/comparação de versão do updater |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
-| App Android — build release | `BUILD SUCCESSFUL`; APK 1.2.0 assinado v2 (`CN=Radinho`) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.3.0 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -41,7 +41,7 @@ node --check src/relay.js src/index.js test/relay.test.js
 
 Resultados:
 
-- `npm test` (1.1.0): **39 testes, 39 pass, 0 fail** (~5,8 s).
+- `npm test` (1.2.0): **42 testes, 42 pass, 0 fail** (~6 s).
 - `npm audit --omit=dev`: **0 vulnerabilidades** (1 dependência de produção:
   `ws@8.23.4`).
 - Build de produção simulado: cópia de `package.json`, `package-lock.json` e
@@ -129,6 +129,7 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
 | `LocalHubTest` | 12 | hello/welcome/presence, colisão de id, relay sem eco, floor 350 ms/busy 250 ms, lotação, streaming, peer lento/backpressure, pipe real, `bad_room`, áudio direto/fail-closed/saída do destino |
 | `VoiceDspTest` | 7 | EQ de captura/reprodução, leveler/limitador, silêncio/ruído, invariantes de quadro |
 | `RoomBookTest` | 4 | migração legada, código+modo, sem duplicatas (preserva modo original), limite de 8 |
+| `UpdateReleaseTest` | 3 | parser da release GitHub/APK HTTPS, rejeição de dados inválidos e comparação numérica de versões |
 | `PlaybackQueueTest` | 3 | primeiro quadro imediato, limite ~120 ms, descarte do mais antigo |
 | `ServicePolicyTest` | 8 | notificação/banner, minimizar x encerrar, backoff, foco de áudio, rótulos de abas |
 | `RealtimeTransportTest` | 7 | timeout real com `ServerSocket` (hub e cliente), framing, fechamento, roster autenticado com tag |
@@ -137,13 +138,13 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
 - **Lint:** 0 erros; 19 warnings (dependências mais novas, `UseKtx`,
   `UnusedResources`, `InlinedApi` de FGS, `DataExtractionRules`,
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
-- **APK 1.2.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
-  `/workspace/Radinho-1.2.0.apk`) — **11.822.499 bytes**, SHA-256
-  `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`
+- **APK 1.3.0:** `app/build/outputs/apk/release/app-release.apk` (cópia em
+  `/workspace/Radinho-1.3.0.apk`) — **11.839.447 bytes**, SHA-256
+  `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 3, versionName 1.2.0, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 4, versionName 1.3.0, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -288,6 +289,40 @@ veredito **aprovado com ressalvas**, com estes achados:
   `BUILD SUCCESSFUL` (**87 testes, 0 falhas, lint 0 erros**); relay 1.1.0
   inalterado (39/39); E2E público não muda no protocolo. Testes em aparelho
   físico continuam pendentes (seção 8), incluindo múltiplas salas simultâneas.
+
+### 4.6 Atualização 1.3.0 — layout repaginado e atualização in-app
+
+- **Visual:** nova paleta azul-escuro (#07090e/#10141d/#151b26) com laranja
+  (#ff790d/#ff9a24), verde (#4be28a), azul privado (#36aaff) e vermelho
+  (#ff6573); fundo com gradiente vertical e brilho radial laranja
+  (`Modifier.radinhoBackground()`), símbolo da marca com pulso suave,
+  cartões de modo em gradiente com ícone em destaque e escala animada,
+  cartões de sala/atualização em gradiente, radar com 3 órbitas animadas ao
+  redor do PTT, fundo radial no botão de falar, barras de voz animadas,
+  abas com ponto pulsante e botões de participantes com avatar/inicial,
+  mola ao selecionar e pulso ao falar. Sem histórico/gravação (mantém
+  privacidade) e sem telas de marketing.
+- **Atualização in-app:** `UpdateReleaseParser` (puro) lê a release mais
+  recente do GitHub (`tag_name`, asset `.apk` HTTPS, notas) e compara versões
+  numéricas (`isNewer`); `UpdateManager` busca a release com timeout e
+  User-Agent, baixa o APK para `filesDir/updates` com progresso (arquivo
+  `.part` + rename) e abre o instalador via `FileProvider`
+  (`${applicationId}.fileprovider`), com `REQUEST_INSTALL_PACKAGES` e
+  `file_paths.xml`. A Home mostra o cartão “Nova versão X disponível” com
+  **Baixar e atualizar**; Configurações → Atualização mostra a versão
+  instalada, o botão **Verificar atualização**, progresso e mensagens de erro.
+- **Proprietário da sala:** presence carrega `owner` (primeiro a entrar;
+  transfere ao sair); `kick`/`block`/`delete` só para o proprietário, com
+  `not_owner` para os demais; alvo removido recebe `kicked`/`blocked` e fecha;
+  bloqueio por id/nome recusa nova entrada; `delete` encerra a sala e
+  desconecta todos com `room_deleted`; UI mostra badge **PROPRIETÁRIO**, botões
+  de remover/bloquearnos cartões dos participantes e de excluir sala, todos com
+  confirmação; implementado no `LocalHub` e no relay (agora `1.2.0`).
+- **Validação:** build limpo `clean testDebugUnitTest lintDebug assembleRelease`
+  `BUILD SUCCESSFUL` (**91 testes, 0 falhas, lint 0 erros**); relay 1.2.0
+  (42/42). Testes em aparelho físico continuam pendentes (seção 8),
+  incluindo o fluxo real de instalar um APK novo (permissão de origem e
+  confirmação do Android).
 
 ## 5. Revisão de segurança e UX (1ª rodada)
 
@@ -467,24 +502,24 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.2.0` com o asset `Radinho-1.2.0.apk`
-  (<https://github.com/elizaelcezar/radinho/releases/download/v1.2.0/Radinho-1.2.0.apk>)
+  release `v1.3.0` com o asset `Radinho-1.3.0.apk`
+  (<https://github.com/elizaelcezar/radinho/releases/download/v1.3.0/Radinho-1.3.0.apk>)
   e releases anteriores preservadas.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em
   `server/`, contexto `/server`, porta interna 8080, healthcheck `/health`),
   domínio `radinho.168.138.247.146.sslip.io` com HTTPS Let's Encrypt via
   Traefik. O primeiro deploy falhou por contexto `.`; corrigido para `/server`
   e o build Docker concluiu com sucesso. Detalhes em `docs/DEPLOY.md`.
-- **Healthcheck público (1.1.0):** `GET https://radinho.168.138.247.146.sslip.io/health`
-  → `200` `{"ok":true,"service":"radinho-relay","version":"1.1.0",...}`.
+- **Healthcheck público (1.2.0):** `GET https://radinho.168.138.247.146.sslip.io/health`
+  → `200` `{"ok":true,"service":"radinho-relay","version":"1.2.0",...}`.
 - **E2E WSS público:** dois clientes reais em
   `wss://radinho.168.138.247.146.sslip.io/ws`, sala `482913`: `welcome` +
   `presence` (1 → 2), pacote de áudio de 325 B de A recebido por B em ~2 ms
   com `senderId` sobrescrito e sem eco, `ping`/`pong`, `/health` com
   `rooms:1, clients:2` e depois `rooms:0, clients:0`.
-- **APK padrão 1.2.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
-  embutido no build; testes 87/87, lint 0 erros; assinatura v2 `CN=Radinho`;
-  11.822.499 bytes; SHA-256
-  `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`.
+- **APK padrão 1.3.0:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
+  embutido no build; testes 91/91, lint 0 erros; assinatura v2 `CN=Radinho`;
+  11.839.447 bytes; SHA-256
+  `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`.
   O teste de áudio real no aparelho com esse relay ainda depende de dois
   celulares físicos (roteiro na seção 8).

@@ -58,6 +58,10 @@ class LocalHub(
     private val peers = LinkedHashMap<Int, Peer>()
     private var floorOwner: Int? = null
     private var lastFloorAt: Long = 0L
+    private var ownerId: Int? = null
+    private val blockedIds = HashSet<Int>()
+    private val blockedNames = HashSet<String>()
+    private var deletingRoom = false
     // Versão monotônica do roster, incrementada dentro do mesmo mutex que captura o snapshot.
     private var rosterVersion = 0L
 
@@ -82,6 +86,14 @@ class LocalHub(
                 runCatching { link.close() }
                 return
             }
+            val isBlocked = mutex.withLock {
+                hello.name in blockedNames || (hello.id != null && hello.id in blockedIds)
+            }
+            if (isBlocked) {
+                writeBestEffort(link, Messages.error("blocked", "Você foi bloqueado nesta sala").toByteArray(Charsets.UTF_8))
+                runCatching { link.close() }
+                return
+            }
             val joined = mutex.withLock {
                 if (peers.size >= Validation.MAX_PARTICIPANTS) {
                     null
@@ -89,6 +101,7 @@ class LocalHub(
                     val id = Validation.allocateId(hello.id, peers.keys, random)
                     val p = Peer(id, hello.name, link, tag)
                     peers[id] = p
+                    if (ownerId == null) ownerId = id
                     p
                 }
             }
@@ -226,11 +239,56 @@ class LocalHub(
         if (!isJsonFrame(frame)) return
         when (val msg = Messages.parseClientMessage(frame.toString(Charsets.UTF_8))) {
             is ClientMessage.DirectTarget -> setDirectTarget(peer, msg.to)
+            is ClientMessage.Kick -> ownerAction(peer, msg.target, block = false)
+            is ClientMessage.Block -> ownerAction(peer, msg.target, block = true)
+            is ClientMessage.DeleteRoom -> ownerDeleteRoom(peer)
             ClientMessage.Ping -> {
                 if (!enqueueControl(peer, Messages.pong().toByteArray(Charsets.UTF_8))) removePeer(peer)
             }
             else -> Unit // hello repetido e mensagens desconhecidas são ignorados
         }
+    }
+
+    private suspend fun ownerAction(owner: Peer, targetId: Int, block: Boolean) {
+        var target: Peer? = null
+        val allowed = mutex.withLock {
+            if (peers[owner.id] !== owner) return@withLock false
+            if (ownerId != owner.id) return@withLock false
+            val t = peers[targetId]
+            if (t != null && t !== owner) {
+                if (block) {
+                    blockedIds.add(t.id)
+                    blockedNames.add(t.name)
+                }
+                target = t
+            }
+            true
+        }
+        if (!allowed) {
+            enqueueControl(owner, Messages.error("not_owner", "Apenas o proprietário pode fazer isso").toByteArray(Charsets.UTF_8))
+            return
+        }
+        val t = target ?: return
+        val code = if (block) "blocked" else "kicked"
+        val message = if (block) "Você foi bloqueado nesta sala pelo proprietário" else "Você foi removido da sala pelo proprietário"
+        writeBestEffort(t.link, Messages.error(code, message).toByteArray(Charsets.UTF_8))
+        removePeer(t)
+    }
+
+    private suspend fun ownerDeleteRoom(owner: Peer) {
+        val allowed = mutex.withLock { ownerId == owner.id && peers[owner.id] === owner }
+        if (!allowed) {
+            enqueueControl(owner, Messages.error("not_owner", "Apenas o proprietário pode fazer isso").toByteArray(Charsets.UTF_8))
+            return
+        }
+        deletingRoom = true
+        val targets = mutex.withLock { ownerId = null; peers.values.toList() }
+        val payload = Messages.error("room_deleted", "A sala foi encerrada pelo proprietário").toByteArray(Charsets.UTF_8)
+        for (t in targets) {
+            writeBestEffort(t.link, payload)
+            removePeer(t)
+        }
+        deletingRoom = false
     }
 
     /** Define (ou limpa) o destino do áudio direto. Destino inexistente/igual a si = limpa. */
@@ -303,7 +361,7 @@ class LocalHub(
             val peerInfos = list.map { PeerInfo(it.id, it.name) }
             val tagged = list.map { RosterPeer(it.id, it.name, it.tag) }
             rosterVersion += 1
-            RosterSnapshot(list, Messages.presence(peerInfos).toByteArray(Charsets.UTF_8), tagged, rosterVersion)
+            RosterSnapshot(list, Messages.presence(peerInfos, ownerId).toByteArray(Charsets.UTF_8), tagged, rosterVersion)
         }
         runCatching { onRosterChanged?.invoke(version, roster) }
         if (targets.isEmpty()) return
@@ -321,6 +379,7 @@ class LocalHub(
             if (existed) {
                 peers.remove(peer.id)
                 if (floorOwner == peer.id) floorOwner = null
+                if (ownerId == peer.id) ownerId = peers.keys.firstOrNull()
                 // Quem falava em privado para este participante volta a exigir novo destino.
                 for (other in peers.values) {
                     if (other.dmTarget == peer.id) other.dmTarget = null
@@ -332,7 +391,7 @@ class LocalHub(
         peer.control.close()
         peer.audio.close()
         runCatching { peer.link.close() }
-        if (removed) broadcastPresence()
+        if (removed && !deletingRoom) broadcastPresence()
     }
 
     companion object {

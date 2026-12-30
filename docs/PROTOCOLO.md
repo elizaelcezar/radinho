@@ -41,6 +41,14 @@ descartado e o destino é limpo — **nunca** há fallback para broadcast.
 
 - `{"t":"hello","v":1,"id":1234,"name":"Ana"}` — primeira mensagem, obrigatória
   (na Internet, inclui também `"room":"123456"`).
+- `{"t":"kick","v":1,"target":1234}` — **somente o proprietário** remove um
+  participante da sala (o alvo recebe `error`/`kicked` e é fechado com 1008).
+- `{"t":"block","v":1,"target":1234}` — **somente o proprietário** remove e
+  bloqueia o participante na sala (alvo recebe `error`/`blocked`; nova entrada
+  com o mesmo id ou nome na sala é recusada com `blocked`; vale em memória
+  enquanto a sala existir).
+- `{"t":"delete","v":1}` — **somente o proprietário** exclui a sala: todos
+  recebem `error`/`room_deleted`, são fechados (1008) e a sala é apagada.
 - `{"t":"dm","v":1,"to":1234}` — define o destinatário do áudio direto
   (`0x03`) na sala atual; `to:0` limpa e volta a falar para todos. O destino
   precisa estar presente na mesma sala e ser diferente do remetente; caso
@@ -70,6 +78,13 @@ descartado e o destino é limpo — **nunca** há fallback para broadcast.
 - Limite: **8 participantes por sala** (incluindo o host no modo local).
 - `dm`: `v` precisa ser `1` e `to` inteiro em `0..65535`; inválido limpa o
   destino (fail-closed).
+- `kick`/`block`: `v == 1` e `target` inteiro em `1..65535`, diferente do
+  próprio remetente; não-proprietário recebe `error`/`not_owner` e continua na
+  sala. `delete`: `v == 1`.
+- `presence` inclui `owner` (id do proprietário). O primeiro participante da
+  sala vira proprietário; se ele sair sem excluir, o próximo na ordem estável
+  de entrada assume e um novo `presence` é enviado.
+- Erros novos: `kicked`, `blocked`, `room_deleted`, `not_owner`.
 - O hub/servidor ignora ou rejeita `hello` repetido e mensagens JSON
   desconhecidas de clientes.
 
@@ -159,13 +174,16 @@ Regras idênticas de sala e de fluxo:
    direto de quem falava com ele é limpo.
 6. No Automático local, o hub pode ter um `room` (6 dígitos): `hello` com
    `room` diferente ou ausente recebe `error`/`bad_room` e é fechado.
+   O `LocalHub` aplica as mesmas regras de proprietário (`kick`/`block`/
+   `delete`), presença com `owner`, bloqueio por id/nome e transferência de
+   proprietário ao sair.
 7. Sem gravação, sem banco de dados e sem histórico de áudio. Salas vazias são
    descartadas imediatamente (Internet) ou encerradas com o canal (local).
 
 ## 5. Servidor Internet — HTTP
 
 - `GET /health` → `200 application/json`:
-  `{"ok":true,"service":"radinho-relay","version":"1.1.0","rooms":0,"clients":0}`
+  `{"ok":true,"service":"radinho-relay","version":"1.2.0","rooms":0,"clients":0}`
 - `GET /` → `200 application/json` com nome, versão e endpoints (sem HTML).
 - WebSocket em `/ws`; qualquer outro caminho → `404` JSON; upgrade com
   `Origin` → `403` JSON (`forbidden_origin`).

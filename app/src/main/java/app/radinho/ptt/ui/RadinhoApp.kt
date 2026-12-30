@@ -328,6 +328,8 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     onOpenChannel = { key -> vm.openChannel(key) },
                     onEndChannel = { key -> vm.leaveChannel(key) },
                     onEnterAuto = { code -> startAutoChannel(code) },
+                    update = state.update,
+                    onDownloadUpdate = vm::downloadUpdate,
                 )
 
                 Screen.CHANNEL -> {
@@ -343,6 +345,9 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             onPressEnd = vm::stopTalking,
                             onToggle = vm::toggleTalking,
                             onSelectDirectTarget = vm::setDirectTarget,
+                            onKickPeer = vm::kickPeer,
+                            onBlockPeer = vm::blockPeer,
+                            onDeleteRoom = vm::deleteRoom,
                             onSelectChannel = vm::selectActiveChannel,
                             onCopy = { text, message ->
                                 copyToClipboard(context, text, "Radinho")
@@ -362,6 +367,8 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     onSaveServer = vm::saveServerUrl,
                     onTestServer = vm::testServerConnection,
                     onTapToTalkChange = vm::setTapToTalk,
+                    onCheckUpdate = { vm.checkForUpdate(manual = true) },
+                    onDownloadUpdate = vm::downloadUpdate,
                 )
             }
         }

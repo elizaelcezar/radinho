@@ -8,6 +8,10 @@ sealed interface ClientMessage {
     data class Hello(val v: Int, val id: Int?, val name: String, val room: String?) : ClientMessage
     /** Define o destinatário do áudio direto (0 limpa e volta a falar para a sala). */
     data class DirectTarget(val v: Int, val to: Int) : ClientMessage
+    /** Comandos do proprietário da sala. */
+    data class Kick(val v: Int, val target: Int) : ClientMessage
+    data class Block(val v: Int, val target: Int) : ClientMessage
+    data class DeleteRoom(val v: Int) : ClientMessage
     data object Ping : ClientMessage
     data object Unknown : ClientMessage
 }
@@ -15,7 +19,7 @@ sealed interface ClientMessage {
 /** Mensagens hub/servidor → cliente. */
 sealed interface ServerMessage {
     data class Welcome(val v: Int, val id: Int, val room: String?) : ServerMessage
-    data class Presence(val v: Int, val peers: List<PeerInfo>) : ServerMessage
+    data class Presence(val v: Int, val peers: List<PeerInfo>, val ownerId: Int? = null) : ServerMessage
     data class Busy(val v: Int) : ServerMessage
     data class Pong(val v: Int) : ServerMessage
     data class ErrorMsg(val v: Int, val code: String, val message: String) : ServerMessage
@@ -45,19 +49,29 @@ object Messages {
     fun directTarget(to: Int?, v: Int = VERSION): String =
         "{\"t\":\"dm\",\"v\":$v,\"to\":${to ?: 0}}"
 
+    fun kick(target: Int, v: Int = VERSION): String =
+        "{\"t\":\"kick\",\"v\":$v,\"target\":$target}"
+
+    fun block(target: Int, v: Int = VERSION): String =
+        "{\"t\":\"block\",\"v\":$v,\"target\":$target}"
+
+    fun deleteRoom(v: Int = VERSION): String = "{\"t\":\"delete\",\"v\":$v}"
+
     fun welcome(id: Int, room: String? = null, v: Int = VERSION): String {
         val map = linkedMapOf<String, Any?>("t" to "welcome", "v" to v, "id" to id)
         if (room != null) map["room"] = room
         return Json.stringify(map)
     }
 
-    fun presence(peers: List<PeerInfo>, v: Int = VERSION): String = Json.stringify(
-        linkedMapOf(
+    fun presence(peers: List<PeerInfo>, ownerId: Int? = null, v: Int = VERSION): String {
+        val map = linkedMapOf<String, Any?>(
             "t" to "presence",
             "v" to v,
             "peers" to peers.map { linkedMapOf("id" to it.id, "name" to it.name) },
         )
-    )
+        if (ownerId != null) map["owner"] = ownerId
+        return Json.stringify(map)
+    }
 
     fun busy(v: Int = VERSION): String = "{\"t\":\"busy\",\"v\":$v}"
 
@@ -86,6 +100,18 @@ object Messages {
                 if (to !in 0..Validation.MAX_ID) return null
                 ClientMessage.DirectTarget(v, to)
             }
+            "kick", "block" -> {
+                val v = Validation.parseIntExact(root["v"]) ?: return null
+                if (v != VERSION) return null
+                val target = Validation.parseIntExact(root["target"]) ?: return null
+                if (target !in 1..Validation.MAX_ID) return null
+                if (root["t"] == "kick") ClientMessage.Kick(v, target) else ClientMessage.Block(v, target)
+            }
+            "delete" -> {
+                val v = Validation.parseIntExact(root["v"]) ?: return null
+                if (v != VERSION) return null
+                ClientMessage.DeleteRoom(v)
+            }
             "ping" -> ClientMessage.Ping
             else -> ClientMessage.Unknown
         }
@@ -111,7 +137,8 @@ object Messages {
                     val name = Validation.sanitizeName(map["name"] as? String, Validation.MAX_NAME_LENGTH)
                     peers.add(PeerInfo(id, name))
                 }
-                ServerMessage.Presence(v, peers)
+                val ownerId = Validation.parseIntId(root["owner"])
+                ServerMessage.Presence(v, peers, ownerId)
             }
             "busy" -> ServerMessage.Busy(v)
             "pong" -> ServerMessage.Pong(v)
@@ -129,6 +156,10 @@ object Messages {
         "bad_room" -> "Código de canal inválido."
         "room_full" -> "Canal cheio (máximo 8 pessoas)."
         "bad_hello" -> "Não foi possível entrar no canal."
+        "kicked" -> "Você foi removido da sala pelo proprietário."
+        "blocked" -> "Você foi bloqueado nesta sala pelo proprietário."
+        "room_deleted" -> "A sala foi encerrada pelo proprietário."
+        "not_owner" -> "Apenas o proprietário da sala pode fazer isso."
         else -> serverMessage.takeIf { it.isNotBlank() } ?: "Não foi possível entrar no canal."
     }
 

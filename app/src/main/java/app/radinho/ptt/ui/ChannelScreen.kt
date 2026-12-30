@@ -46,11 +46,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,8 +70,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,6 +102,7 @@ import app.radinho.ptt.service.AutoPolicy
 import app.radinho.ptt.ui.components.Dot
 import app.radinho.ptt.ui.components.IconActionButton
 import app.radinho.ptt.ui.components.PanelCard
+import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.components.SectionLabel
 import app.radinho.ptt.ui.theme.Bg
 import app.radinho.ptt.ui.theme.Cream
@@ -107,6 +117,16 @@ import app.radinho.ptt.ui.theme.PrivateBlueSoft
 import app.radinho.ptt.ui.theme.OutlineDark
 import app.radinho.ptt.ui.theme.Surface1
 import app.radinho.ptt.ui.theme.Surface2
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+private data class OwnerConfirmState(
+    val title: String,
+    val text: String,
+    val confirmLabel: String,
+    val action: () -> Unit,
+)
 
 @Composable
 fun ChannelScreen(
@@ -119,10 +139,14 @@ fun ChannelScreen(
     onPressEnd: () -> Unit,
     onToggle: () -> Unit,
     onSelectDirectTarget: (Int?) -> Unit,
+    onKickPeer: (Int) -> Unit,
+    onBlockPeer: (Int) -> Unit,
+    onDeleteRoom: () -> Unit,
     onSelectChannel: (String) -> Unit,
     onCopy: (text: String, message: String) -> Unit,
 ) {
     val session = channel.session
+    var ownerConfirm by remember { mutableStateOf<OwnerConfirmState?>(null) }
     val autoInternet = channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET
     val infoText = when (channel.mode) {
         Mode.AUTO -> when (channel.transport) {
@@ -151,7 +175,7 @@ fun ChannelScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .radinhoBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp),
@@ -171,7 +195,7 @@ fun ChannelScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = channel.mode.title.uppercase(),
+                        text = channel.mode.title.uppercase() + if (channel.isOwner) " · PROPRIETÁRIO" else "",
                         style = MaterialTheme.typography.labelMedium,
                         color = Orange,
                         letterSpacing = 1.2.sp,
@@ -185,13 +209,31 @@ fun ChannelScreen(
                     )
                 }
                 if (topBarCopyText != null) {
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     IconActionButton(
                         icon = Icons.Rounded.ContentCopy,
                         contentDescription = copyDescription,
                         onClick = { onCopy(topBarCopyText, copyMessage) },
                         background = Surface1,
                         tint = Orange,
+                    )
+                }
+                if (channel.isOwner) {
+                    Spacer(Modifier.width(2.dp))
+                    IconActionButton(
+                        icon = Icons.Rounded.Delete,
+                        contentDescription = "Excluir sala",
+                        onClick = {
+                            ownerConfirm = OwnerConfirmState(
+                                title = "Excluir sala?",
+                                text = "Todos os participantes serão desconectados e a sala será encerrada.",
+                                confirmLabel = "Excluir sala",
+                                action = onDeleteRoom,
+                            )
+                        },
+                        background = Surface2,
+                        tint = ErrorRed,
+                        size = 42.dp,
                     )
                 }
                 Spacer(Modifier.width(2.dp))
@@ -220,7 +262,26 @@ fun ChannelScreen(
                 Spacer(Modifier.height(4.dp))
             } else {
                 Spacer(Modifier.height(10.dp))
-                PeersFlow(channel, onSelectDirectTarget)
+                PeersFlow(
+                    channel = channel,
+                    onSelectDirectTarget = onSelectDirectTarget,
+                    onAskKick = { peer ->
+                        ownerConfirm = OwnerConfirmState(
+                            title = "Remover ${peer.name}?",
+                            text = "A pessoa será desconectada desta sala, mas poderá entrar novamente.",
+                            confirmLabel = "Remover",
+                            action = { onKickPeer(peer.id) },
+                        )
+                    },
+                    onAskBlock = { peer ->
+                        ownerConfirm = OwnerConfirmState(
+                            title = "Bloquear ${peer.name}?",
+                            text = "A pessoa será removida e não poderá voltar a esta sala com o mesmo id/nome.",
+                            confirmLabel = "Bloquear",
+                            action = { onBlockPeer(peer.id) },
+                        )
+                    },
+                )
             }
 
             // Dica curta ao entrar no canal (não intrusiva, some sozinha).
@@ -284,12 +345,44 @@ fun ChannelScreen(
                         onToggle = onToggle,
                         pttSize = pttSize,
                     )
+                    Spacer(Modifier.height(if (compact) 0.dp else 4.dp))
+                    VoiceWaveBars(
+                        active = session.transmitting || session.receiving,
+                        color = when {
+                            session.receiving -> Mint
+                            channel.directTargetName != null -> PrivateBlue
+                            else -> Orange
+                        },
+                    )
                 }
             }
 
             ChannelBottomInfo(channel = channel, onCopy = onCopy)
             Spacer(Modifier.height(10.dp))
         }
+    }
+    ownerConfirm?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { ownerConfirm = null },
+            containerColor = Surface1,
+            titleContentColor = Cream,
+            textContentColor = CreamMuted,
+            title = { Text(pending.title) },
+            text = { Text(pending.text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    ownerConfirm = null
+                    pending.action()
+                }) {
+                    Text(pending.confirmLabel, color = ErrorRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { ownerConfirm = null }) {
+                    Text("Cancelar", color = CreamMuted)
+                }
+            },
+        )
     }
 }
 
@@ -526,7 +619,13 @@ private fun ChannelTabs(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PeersFlow(channel: ChannelUiState, onSelectDirectTarget: (Int?) -> Unit) {
+private fun PeersFlow(
+    channel: ChannelUiState,
+    onSelectDirectTarget: (Int?) -> Unit,
+    onAskKick: (PeerInfo) -> Unit,
+    onAskBlock: (PeerInfo) -> Unit,
+) {
+    val owner = channel.isOwner
     val session = channel.session
     val peers = channel.peers.ifEmpty { listOf(PeerInfo(session.myId, session.myName)) }
     val selectedTarget = session.directTargetId
@@ -731,6 +830,25 @@ private fun PeersFlow(channel: ChannelUiState, onSelectDirectTarget: (Int?) -> U
                             maxLines = 1,
                         )
                     }
+                    if (owner && !isSelf) {
+                        Spacer(Modifier.width(4.dp))
+                        IconActionButton(
+                            icon = Icons.Rounded.PersonRemove,
+                            contentDescription = "Remover ${peer.name} da sala",
+                            onClick = { onAskKick(peer) },
+                            tint = ErrorRed,
+                            background = ErrorRed.copy(alpha = 0.14f),
+                            size = 34.dp,
+                        )
+                        IconActionButton(
+                            icon = Icons.Rounded.Block,
+                            contentDescription = "Bloquear ${peer.name}",
+                            onClick = { onAskBlock(peer) },
+                            tint = Orange,
+                            background = OrangeSoft,
+                            size = 34.dp,
+                        )
+                    }
                 }
             }
         }
@@ -848,14 +966,12 @@ private fun PttButton(
     }
 
     Box(Modifier.size(ringArea), contentAlignment = Alignment.Center) {
-        // Os anéis só são compostos/animações quando há fala ativa (não roda 60 fps ocioso).
-        if (transmitting || receiving) {
-            PttRings(
-                activeColor = activeColor,
-                pttSize = pttSize,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
+        // Órbitas de radar sempre presentes (mais intensas quando há fala).
+        PttRings(
+            activeColor = if (transmitting || receiving) activeColor else accent.copy(alpha = 0.38f),
+            pttSize = pttSize,
+            modifier = Modifier.matchParentSize(),
+        )
         Box(
             modifier = Modifier
                 .size(pttSize)
@@ -863,8 +979,27 @@ private fun PttButton(
                     scaleX = scale
                     scaleY = scale
                 }
+                .shadow(
+                    elevation = if (transmitting || receiving) 30.dp else 16.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = activeColor.copy(alpha = 0.55f),
+                    spotColor = activeColor.copy(alpha = 0.55f),
+                )
                 .clip(CircleShape)
-                .background(containerColor)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            when {
+                                transmitting -> accent.copy(alpha = 0.92f)
+                                receiving -> Mint.copy(alpha = 0.28f)
+                                interactive -> accent.copy(alpha = 0.20f)
+                                else -> Color(0xFF2A3345)
+                            },
+                            Color(0xFF0C1119),
+                        )
+                    )
+                )
                 .border(2.dp, borderColor, CircleShape)
                 .then(
                     if (interactive) {
@@ -925,6 +1060,44 @@ private fun PttButton(
                     fontWeight = FontWeight.Bold,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun VoiceWaveBars(
+    active: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val phase by rememberInfiniteTransition(label = "voiceWave").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(760, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "voiceWavePhase",
+    )
+    Canvas(modifier = modifier.size(width = 178.dp, height = 32.dp)) {
+        val bars = 17
+        val step = size.width / (bars + 1)
+        val barWidth = 3.dp.toPx()
+        val mid = size.height / 2f
+        for (i in 0 until bars) {
+            val p = (phase + i * 0.115f) % 1f
+            val amp = if (active) {
+                0.22f + 0.78f * abs(sin(p * PI)).toFloat()
+            } else {
+                0.16f + ((i % 3) * 0.045f)
+            }
+            val h = size.height * amp
+            drawRoundRect(
+                color = color.copy(alpha = if (active) 0.95f else 0.35f),
+                topLeft = Offset(step * (i + 0.5f) - barWidth / 2f, mid - h / 2f),
+                size = Size(barWidth, h),
+                cornerRadius = CornerRadius(barWidth, barWidth),
+            )
         }
     }
 }

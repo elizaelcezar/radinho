@@ -7,7 +7,7 @@ import { STATUS_CODES } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -129,7 +129,7 @@ export function createRelayServer(options = {}) {
     throw new TypeError('audioBackpressureBytes deve ser um número >= 0');
   }
 
-  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null}>} */
+  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null, ownerId: number|null, blockedIds: Set<number>, blockedNames: Set<string>, deleted: boolean}>} */
   const rooms = new Map();
   /** @type {Set<object>} todas as conexões WebSocket abertas (inclusive pré-hello) */
   const connections = new Set();
@@ -620,7 +620,59 @@ export function createRelayServer(options = {}) {
       handleDirectTarget(conn, msg);
       return;
     }
+    if (msg.t === 'kick' || msg.t === 'block') {
+      handleOwnerRemove(conn, msg, msg.t === 'block');
+      return;
+    }
+    if (msg.t === 'delete') {
+      handleOwnerDelete(conn, msg);
+      return;
+    }
     // hello repetido e mensagens desconhecidas são ignorados.
+  }
+
+  function handleOwnerRemove(conn, msg, block) {
+    const room = conn.room;
+    if (!room || conn.closing) return;
+    if (room.ownerId !== conn.id) {
+      sendJsonTo(conn, { t: 'error', v: 1, code: 'not_owner', message: 'Apenas o proprietário da sala pode fazer isso' });
+      return;
+    }
+    if (msg.v !== 1 || !Number.isInteger(msg.target) || msg.target < 1 || msg.target > 65535 || msg.target === conn.id) {
+      return;
+    }
+    let target = null;
+    for (const c of room.clients.values()) {
+      if (c.id === msg.target) { target = c; break; }
+    }
+    if (!target) return;
+    if (block) {
+      room.blockedIds.add(target.id);
+      room.blockedNames.add(target.name);
+      fail(target, 'blocked', 'Você foi bloqueado nesta sala pelo proprietário');
+    } else {
+      fail(target, 'kicked', 'Você foi removido da sala pelo proprietário');
+    }
+  }
+
+  function handleOwnerDelete(conn, msg) {
+    const room = conn.room;
+    if (!room || conn.closing) return;
+    if (room.ownerId !== conn.id) {
+      sendJsonTo(conn, { t: 'error', v: 1, code: 'not_owner', message: 'Apenas o proprietário da sala pode fazer isso' });
+      return;
+    }
+    if (msg.v !== 1) return;
+    deleteRoom(room);
+  }
+
+  function deleteRoom(room) {
+    if (room.deleted) return;
+    room.deleted = true;
+    rooms.delete(room.code);
+    for (const c of [...room.clients.values()]) {
+      fail(c, 'room_deleted', 'A sala foi encerrada pelo proprietário');
+    }
   }
 
   function handleDirectTarget(conn, msg) {
@@ -677,6 +729,10 @@ export function createRelayServer(options = {}) {
     const name = sanitizeName(msg.name);
 
     let room = rooms.get(roomCode);
+    if (room && (room.blockedIds.has(id) || room.blockedNames.has(name))) {
+      fail(conn, 'blocked', 'Você foi bloqueado nesta sala pelo proprietário');
+      return;
+    }
     if (!room && rooms.size >= maxRooms) {
       fail(conn, 'server_busy', SERVER_BUSY_MESSAGE);
       return;
@@ -692,7 +748,15 @@ export function createRelayServer(options = {}) {
         assignedId = assignedId >= 65535 ? 1 : assignedId + 1;
       }
     } else {
-      room = { code: roomCode, clients: new Map(), floor: null };
+      room = {
+        code: roomCode,
+        clients: new Map(),
+        floor: null,
+        ownerId: null,
+        blockedIds: new Set(),
+        blockedNames: new Set(),
+        deleted: false,
+      };
       rooms.set(roomCode, room);
     }
 
@@ -700,6 +764,7 @@ export function createRelayServer(options = {}) {
     conn.id = assignedId;
     conn.name = name;
     conn.room = room;
+    if (room.ownerId === null) room.ownerId = assignedId;
     if (conn.helloTimer) {
       clearTimeout(conn.helloTimer);
       conn.helloTimer = null;
@@ -724,7 +789,7 @@ export function createRelayServer(options = {}) {
     for (const c of room.clients.values()) {
       peers.push({ id: c.id, name: c.name });
     }
-    const payload = JSON.stringify({ t: 'presence', v: 1, peers });
+    const payload = JSON.stringify({ t: 'presence', v: 1, peers, owner: room.ownerId });
     for (const c of room.clients.values()) {
       sendRaw(c, payload);
     }
@@ -831,9 +896,13 @@ export function createRelayServer(options = {}) {
     conn.room = null;
     conn.dmTarget = null;
     room.clients.delete(conn.ws);
+    if (room.deleted) return;
     if (room.clients.size === 0) {
       rooms.delete(room.code);
       return;
+    }
+    if (room.ownerId === conn.id) {
+      room.ownerId = room.clients.values().next().value?.id ?? null;
     }
     if (room.floor && room.floor.senderId === conn.id) {
       room.floor = null;

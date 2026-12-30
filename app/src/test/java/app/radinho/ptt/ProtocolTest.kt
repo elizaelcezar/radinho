@@ -89,6 +89,25 @@ class ProtocolTest {
     }
 
     @Test
+    fun ownerCommandsAndPresenceOwnerRoundTrip() {
+        assertEquals("{\"t\":\"kick\",\"v\":1,\"target\":7}", Messages.kick(7))
+        assertEquals("{\"t\":\"block\",\"v\":1,\"target\":7}", Messages.block(7))
+        assertEquals("{\"t\":\"delete\",\"v\":1}", Messages.deleteRoom())
+        assertEquals(ClientMessage.Kick(1, 7), Messages.parseClientMessage(Messages.kick(7)))
+        assertEquals(ClientMessage.Block(1, 7), Messages.parseClientMessage(Messages.block(7)))
+        assertEquals(ClientMessage.DeleteRoom(1), Messages.parseClientMessage(Messages.deleteRoom()))
+        assertNull(Messages.parseClientMessage("{\"t\":\"kick\",\"v\":1,\"target\":0}"))
+        assertNull(Messages.parseClientMessage("{\"t\":\"block\",\"v\":2,\"target\":7}"))
+        assertNull(Messages.parseClientMessage("{\"t\":\"delete\",\"v\":2}"))
+
+        val peers = listOf(PeerInfo(1, "Ana"), PeerInfo(2, "Bia"))
+        val presenceText = Messages.presence(peers, ownerId = 1)
+        assertEquals(ServerMessage.Presence(1, peers, 1), Messages.parseServerMessage(presenceText))
+        assertEquals("Você foi bloqueado nesta sala pelo proprietário.", Messages.errorMessageFor("blocked"))
+        assertEquals("A sala foi encerrada pelo proprietário.", Messages.errorMessageFor("room_deleted"))
+    }
+
+    @Test
     fun generateUniqueRoomNeverRepeatsExistingCodes() {
         val used = mutableListOf("000000", "000001", "123456")
         val random = Random(42)

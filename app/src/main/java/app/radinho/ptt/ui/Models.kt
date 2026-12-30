@@ -2,6 +2,7 @@ package app.radinho.ptt.ui
 
 import app.radinho.ptt.data.SavedRoom
 import app.radinho.ptt.protocol.PeerInfo
+import app.radinho.ptt.protocol.UpdateRelease
 
 enum class Mode(val title: String, val legend: String) {
     AUTO("Automático", "Melhor sinal"),
@@ -27,6 +28,8 @@ data class SessionState(
     val transmitting: Boolean = false,
     /** Participante escolhido para receber o áudio privado; null = falar com a sala toda. */
     val directTargetId: Int? = null,
+    /** Id do proprietário atual da sala (primeiro a entrar; transfere ao sair). */
+    val ownerId: Int? = null,
     val notice: String? = null,
 ) {
     val others: List<PeerInfo> get() = peers.filter { it.id != myId }
@@ -59,6 +62,10 @@ data class ChannelUiState(
     val others: List<PeerInfo> get() = session.others
     val remoteSpeakerName: String?
         get() = session.remoteSpeakerId?.let { id -> peers.firstOrNull { it.id == id }?.name }
+    /** true quando este aparelho é o proprietário da sala. */
+    val isOwner: Boolean
+        get() = session.ownerId != null && session.ownerId == session.myId
+
     /** Nome do participante escolhido para áudio privado (null = sala toda). */
     val directTargetName: String?
         get() = session.directTarget?.name
@@ -103,6 +110,16 @@ data class DiscoveryUi(
 
 data class PairedDevice(val address: String, val name: String)
 
+/** Estado da verificação/baixar de nova versão do APK. */
+data class UpdateUi(
+    val checking: Boolean = false,
+    val latest: UpdateRelease? = null,
+    val upToDate: Boolean? = null,
+    val downloading: Boolean = false,
+    val progress: Int = 0,
+    val error: String? = null,
+)
+
 /** Estado do botão "Testar conexão" do servidor de internet. */
 data class ServerTestUi(
     val testing: Boolean = false,
@@ -134,4 +151,5 @@ data class UiState(
     val pairedDevicesError: String? = null,
     val serverError: String? = null,
     val serverTest: ServerTestUi = ServerTestUi(),
+    val update: UpdateUi = UpdateUi(),
 )
