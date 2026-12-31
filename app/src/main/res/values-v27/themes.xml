@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Radinho" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/radinho_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">@color/radinho_orange</item>
+        <item name="android:dialogTheme">@style/Theme.Radinho.Sheet</item>
+        <item name="android:alertDialogTheme">@style/Theme.Radinho.Sheet</item>
+    </style>
+
+    <style name="Theme.Radinho.Sheet" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/radinho_background</item>
+        <item name="android:navigationBarColor">@color/radinho_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorBackground">@color/radinho_background</item>
+    </style>
+</resources>

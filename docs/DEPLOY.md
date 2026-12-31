@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.20/Radinho-1.4.20.apk> (fixo) |
-| SHA-256 do APK | `2b23887cfd19b3e56cde46cfe193e66c434f848f670ca5ecabfd8c98e2500bd2` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.21/Radinho-1.4.21.apk> (fixo) |
+| SHA-256 do APK | `3fd4e5e29155c7d17dca0ad3632c3242f8b3ca85b0d826783eff0cb9df536fd2` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -309,6 +309,17 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Tela do canal com um botão **Menu** (Copiar código, Compartilhar, Voltar, Excluir);
   instruções de PTT só até a primeira fala (`pttHintSeen` persistente).
 - Menus da Home e do canal sem frases de apoio (só ícone + título + seta).
+
+## 4.24 Publicação 1.4.21 / relay 1.2.4 (criar entra direto, preview WhatsApp, barras escuras, bip PTT)
+
+- APK `1.4.21` (`versionCode 26`) assinado v2 (`CN=Radinho`), 11.934.263 bytes,
+  SHA-256 `3fd4e5e29155c7d17dca0ad3632c3242f8b3ca85b0d826783eff0cb9df536fd2`, release `v1.4.21` com assets `Radinho-1.4.21.apk` e
+  `Radinho-latest.apk`.
+- Criar canal entra direto; Entrar no canal detecta código no clipboard e abre
+  o campo preenchido; folha de Menu sem subtítulos; barras escuras em
+  diálogos/sheets; bip de PTT antes do microfone.
+- Relay 1.2.4: página pública `/baixar` com Open Graph + `/radinho-icon.png`;
+  WhatsApp compartilha link com preview de ícone pequeno + texto.
 
 ## 5. Segurança e operação
 

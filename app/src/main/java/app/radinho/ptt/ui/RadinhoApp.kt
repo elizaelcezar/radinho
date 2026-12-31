@@ -304,6 +304,25 @@ fun RadinhoApp(vm: RadinhoViewModel) {
         }
     }
 
+    fun createRoomAndEnter(mode: Mode) {
+        when (mode) {
+            Mode.AUTO -> withName {
+                val code = vm.createRoom(Mode.AUTO)
+                startAutoChannel(code)
+            }
+            Mode.INTERNET -> withName {
+                withChannelPermissions {
+                    vm.createRoom(Mode.INTERNET)
+                    vm.startInternetChannel()
+                }
+            }
+            Mode.WIFI -> withName { withChannelPermissions { vm.startWifiHost() } }
+            Mode.BLUETOOTH -> withName {
+                withBluetooth { withChannelPermissions { vm.startBluetoothHost() } }
+            }
+        }
+    }
+
     val bluetoothConnect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         listOf(Manifest.permission.BLUETOOTH_CONNECT)
     } else {
@@ -328,7 +347,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     state = state,
                     onSelectMode = vm::selectMode,
                     onRoomChange = vm::setRoomInput,
-                    onCreateRoom = vm::createRoom,
+                    onCreateRoom = { mode -> createRoomAndEnter(mode) },
                     onSelectRoom = vm::selectRoom,
                     onEnterInternet = {
                         withName { withChannelPermissions { vm.startInternetChannel() } }

@@ -365,7 +365,10 @@ fun HomeScreen(
             },
             onRoomChange = onRoomChange,
             onSelectRoom = onSelectRoom,
-            onCreateRoom = onCreateRoom,
+            onCreateRoom = { mode ->
+                addingRoom = false
+                onCreateRoom(mode)
+            },
             onEnterInternet = onEnterInternet,
             onEnterAuto = onEnterAuto,
             onOpenWifiHost = onOpenWifiHost,
@@ -392,8 +395,9 @@ fun HomeScreen(
                     else -> onCreateRoom(effectiveMode)
                 }
             },
-            onEnter = {
+            onEnter = { code ->
                 showHub = false
+                if (code != null) onRoomChange(code)
                 addingRoom = true
             },
             onContacts = {
@@ -444,12 +448,14 @@ private fun HomeHubSheet(
     onDismiss: () -> Unit,
     onSearchLocal: () -> Unit,
     onCreate: () -> Unit,
-    onEnter: () -> Unit,
+    onEnter: (String?) -> Unit,
     onContacts: () -> Unit,
     onSettings: () -> Unit,
     onShare: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val clipboard = LocalClipboardManager.current
+    val detectedCode = extractRoomCode(clipboard.getText()?.text) ?: roomInput.takeIf { it.length == 6 }
     val modeLabel = when (mode) {
         Mode.INTERNET -> "Internet"
         Mode.AUTO -> "Automático"
@@ -493,9 +499,9 @@ private fun HomeHubSheet(
             )
             HubActionRow(
                 icon = Icons.Rounded.Login,
-                title = if (roomInput.length == 6) "Entrar no canal $roomInput" else "Entrar em canal",
+                title = if (detectedCode != null) "Entrar no canal $detectedCode" else "Entrar no canal",
                 tint = Orange,
-                onClick = onEnter,
+                onClick = { onEnter(detectedCode) },
             )
             Spacer(Modifier.height(4.dp))
             HubActionRow(

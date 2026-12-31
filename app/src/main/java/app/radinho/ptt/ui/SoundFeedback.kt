@@ -96,7 +96,9 @@ object SoundFeedback {
                 }
             }
         }
-        handler.post(run)
+        // Toca imediatamente quando já estamos na main thread (ex.: bip de PTT antes
+        // de o microfone entrar em modo comunicação); fora dela, agenda no handler.
+        if (Looper.myLooper() == Looper.getMainLooper()) run() else handler.post(run)
     }
 
     fun play(sound: UiSound) {

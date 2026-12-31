@@ -382,7 +382,8 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         return key
     }
 
-    fun createRoom(mode: Mode) {
+    /** Gera um código único, salva a sala e devolve o código criado (sem entrar ainda). */
+    fun createRoom(mode: Mode): String {
         val current = _ui.value
         val excluded = buildSet {
             addAll(current.savedRooms.map { it.code })
@@ -395,6 +396,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         ensureOwnerKey(code)
         _ui.update { it.copy(savedRooms = updated, roomInput = code, mode = mode) }
         SoundFeedback.play(UiSound.ROOM_CREATED)
+        return code
     }
 
     /** Seleciona uma sala salva e muda para o modo em que ela foi criada. */
@@ -856,8 +858,9 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startTalking() {
         markPttHintSeen()
-        binder?.startTalking()
+        // Bip de início antes de abrir o microfone (o modo comunicação pode abafar o som depois).
         SoundFeedback.play(UiSound.PTT_START)
+        binder?.startTalking()
     }
 
     fun stopTalking() {
@@ -869,8 +872,13 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleTalking() {
         markPttHintSeen()
         val talking = _ui.value.channel?.session?.transmitting == true
-        binder?.toggleTalking()
-        SoundFeedback.play(if (talking) UiSound.PTT_STOP else UiSound.PTT_START)
+        if (talking) {
+            binder?.toggleTalking()
+            SoundFeedback.play(UiSound.PTT_STOP)
+        } else {
+            SoundFeedback.play(UiSound.PTT_START)
+            binder?.toggleTalking()
+        }
     }
 
     fun setDirectTarget(peerId: Int?) {

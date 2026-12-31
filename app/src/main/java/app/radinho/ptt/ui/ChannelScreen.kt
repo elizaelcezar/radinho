@@ -168,7 +168,7 @@ fun ChannelScreen(
     val context = LocalContext.current
     fun shareChannelToWhatsApp() {
         val code = channel.room ?: return
-        val link = "https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk"
+        val link = RADINHO_SHARE_PAGE_URL
         val message = "Entre no meu canal no Radinho! Código: $code. Baixe aqui: $link"
         val base = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
