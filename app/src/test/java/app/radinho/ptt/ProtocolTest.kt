@@ -193,7 +193,7 @@ class ProtocolTest {
     @Test
     fun errorMessagesAreFriendly() {
         assertEquals("Código de canal inválido.", Messages.errorMessageFor("bad_room"))
-        assertEquals("Canal cheio (máximo 8 pessoas).", Messages.errorMessageFor("room_full"))
+        assertEquals("Canal cheio (máximo 16 pessoas).", Messages.errorMessageFor("room_full"))
         assertEquals("Mensagem do servidor", Messages.errorMessageFor("outro", "Mensagem do servidor"))
         assertEquals("Não foi possível entrar no canal.", Messages.errorMessageFor("outro", ""))
     }

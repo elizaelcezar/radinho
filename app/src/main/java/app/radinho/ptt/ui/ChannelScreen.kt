@@ -233,7 +233,7 @@ fun ChannelScreen(
                 )
             }
 
-            // Enquanto o Automático procura alguém, não mostra chip de si mesmo nem "1/8".
+            // Enquanto o Automático procura alguém, não mostra chip de si mesmo nem "1/16".
             if (channel.mode == Mode.AUTO && channel.transport == null) {
                 Spacer(Modifier.height(4.dp))
             } else {
@@ -1065,7 +1065,7 @@ private fun PeersFlow(
         item(key = "count") {
             Surface(shape = RoundedCornerShape(50), color = Color.Transparent) {
                 Text(
-                    text = "${peers.size}/8",
+                    text = "${peers.size}/${app.radinho.ptt.protocol.Validation.MAX_PARTICIPANTS}",
                     style = MaterialTheme.typography.bodySmall,
                     color = CreamMuted,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),

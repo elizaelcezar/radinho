@@ -20,7 +20,7 @@ data class RosterPeer(val id: Int, val name: String, val tag: String? = null)
 
 /**
  * Hub local unificado para Wi‑Fi (TCP) e Bluetooth (RFCOMM).
- * Regras do protocolo v1: hello/welcome, presença, limite de 8, floor de 350 ms,
+ * Regras do protocolo v1: hello/welcome, presença, limite de 16, floor de 350 ms,
  * busy limitado a 1 aviso/250 ms, relay sem eco, ping/pong, remoção ao desconectar.
  *
  * Backpressure: cada peer tem fila de controle (prioridade) e fila de áudio curta com

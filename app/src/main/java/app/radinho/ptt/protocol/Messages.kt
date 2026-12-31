@@ -176,7 +176,7 @@ object Messages {
     /** Mensagem amigável para um código de erro do servidor. */
     fun errorMessageFor(code: String, serverMessage: String = ""): String = when (code) {
         "bad_room" -> "Código de canal inválido."
-        "room_full" -> "Canal cheio (máximo 8 pessoas)."
+        "room_full" -> "Canal cheio (máximo ${Validation.MAX_PARTICIPANTS} pessoas)."
         "bad_hello" -> "Não foi possível entrar no canal."
         "kicked" -> "Você foi removido do canal pelo proprietário."
         "blocked" -> "Você foi bloqueado neste canal pelo proprietário."

@@ -6,7 +6,7 @@ import kotlin.random.Random
 object Validation {
     const val MAX_NAME_LENGTH = 24
     const val NAME_FALLBACK = "Convidado"
-    const val MAX_PARTICIPANTS = 8
+    const val MAX_PARTICIPANTS = 16
     const val MAX_ID = 65535
     private val ROOM_REGEX = Regex("^[0-9]{6}$")
 

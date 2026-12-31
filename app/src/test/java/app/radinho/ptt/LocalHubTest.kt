@@ -288,18 +288,18 @@ class LocalHubTest {
         val h = Harness()
         try {
             val clients = ArrayList<Client>()
-            for (i in 1..8) {
+            for (i in 1..16) {
                 val (client, welcome) = join(h, i, "P$i")
                 assertEquals(i, welcome.id)
                 clients.add(client)
             }
-            val ninth = h.connect()
-            ninth.send(Messages.hello(99, "Nono"))
-            val msg = ninth.nextMessage()
+            val extra = h.connect()
+            extra.send(Messages.hello(99, "Extra"))
+            val msg = extra.nextMessage()
             assertTrue(msg is ServerMessage.ErrorMsg)
             assertEquals("room_full", (msg as ServerMessage.ErrorMsg).code)
             // conexão encerrada após o erro
-            assertNull(withTimeoutOrNull(1000) { ninth.transport.receive() })
+            assertNull(withTimeoutOrNull(1000) { extra.transport.receive() })
             clients.forEach { it.close() }
         } finally {
             h.close()

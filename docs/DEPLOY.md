@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.17/Radinho-1.4.17.apk> (fixo) |
-| SHA-256 do APK | `a4bfdc27758150e59827b6e534fc05e7fba1819473374aea3a0ed622b00dfc58` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.18/Radinho-1.4.18.apk> (fixo) |
+| SHA-256 do APK | `849aa49eff6fd8207fe5d3c0a5e9b6eb3cffb38d6d8a6af0ef7b11b7d3f5b73c` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -280,6 +280,17 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Sons sintetizados estilo comunicador (PTT start + roger beep de fim local/remoto).
 - Notificação flutuante com full-screen intent/categoria chamada e cor `#FF790D`.
 - Relay 1.2.2 com log técnico `audio_turn` sem gravar áudio.
+
+## 4.21 Relay 1.2.3 + app 1.4.18 (limite 16 por canal e log de lotação)
+
+- Limite de participantes por sala elevado de 8 para 16 no app e no relay
+  (`maxClientsPerRoom`, configurável; padrão 16).
+- Novos logs no relay: `room_occupancy` e `room_full` com `roomRef` pseudônimo,
+  `clients`, `peak`, `limit`, `fullRejected`; `audio_turn` inclui `listeners`,
+  `roomPeak`, `roomLimit`, `backpressureSkips` para avaliar sobrecarga.
+- App 1.4.18 (versionCode 23), 11.933.783 bytes, SHA-256 `849aa49eff6fd8207fe5d3c0a5e9b6eb3cffb38d6d8a6af0ef7b11b7d3f5b73c`, release `v1.4.18`
+  com assets `Radinho-1.4.18.apk` e `Radinho-latest.apk`; relay 1.2.3 com 46/46
+  testes; redeploy Dokploy.
 
 ## 5. Segurança e operação
 

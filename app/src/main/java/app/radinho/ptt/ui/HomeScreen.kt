@@ -349,33 +349,29 @@ fun HomeScreen(
         onShare = { shareRadinhoToWhatsApp(context) },
     ) {
         if (hasActive) {
-            IconActionButton(
-                icon = Icons.Rounded.Search,
-                contentDescription = "Buscar canais locais (Wi-Fi e Bluetooth)",
+            SecondaryButton(
+                text = "Buscar",
                 onClick = onOpenLocalJoin,
-                background = Surface2,
-                tint = Orange,
-                size = 46.dp,
+                icon = Icons.Rounded.Search,
+                modifier = Modifier.weight(0.8f),
             )
             PrimaryButton(
-                text = "Criar ou entrar em outro canal",
+                text = "Outro canal",
                 onClick = {
                     onRoomChange("")
                     addingRoom = true
                 },
                 icon = Icons.Rounded.Add,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1.2f),
             )
         } else {
             when (effectiveMode) {
                 Mode.INTERNET -> {
-                    IconActionButton(
-                        icon = Icons.Rounded.Search,
-                        contentDescription = "Buscar canais locais (Wi-Fi e Bluetooth)",
+                    SecondaryButton(
+                        text = "Buscar",
                         onClick = onOpenLocalJoin,
-                        background = Surface2,
-                        tint = Orange,
-                        size = 46.dp,
+                        icon = Icons.Rounded.Search,
+                        modifier = Modifier.weight(0.8f),
                     )
                     SecondaryButton(
                         text = "Criar canal",
@@ -386,17 +382,15 @@ fun HomeScreen(
                         text = if (complete) "Entrar no canal" else "Entrar",
                         onClick = onEnterInternet,
                         enabled = complete,
-                        modifier = Modifier.weight(1.15f),
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 Mode.AUTO -> {
-                    IconActionButton(
-                        icon = Icons.Rounded.Search,
-                        contentDescription = "Buscar canais locais (Wi-Fi e Bluetooth)",
+                    SecondaryButton(
+                        text = "Buscar",
                         onClick = onOpenLocalJoin,
-                        background = Surface2,
-                        tint = Orange,
-                        size = 46.dp,
+                        icon = Icons.Rounded.Search,
+                        modifier = Modifier.weight(0.8f),
                     )
                     SecondaryButton(
                         text = "Criar canal",
@@ -407,7 +401,7 @@ fun HomeScreen(
                         text = if (complete) "Entrar no canal" else "Entrar",
                         onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
                         enabled = !partial,
-                        modifier = Modifier.weight(1.15f),
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 Mode.WIFI -> {
@@ -439,11 +433,6 @@ fun HomeScreen(
             onOpenWifiJoin = onOpenWifiJoin,
             onOpenBluetoothHost = onOpenBluetoothHost,
             onOpenBluetoothJoin = onOpenBluetoothJoin,
-            onOpenLocalJoin = {
-                addingRoom = false
-                onRoomChange("")
-                onOpenLocalJoin()
-            },
         )
     }
     confirmEndKey?.let { key ->
@@ -650,7 +639,7 @@ private fun ActiveRoomCard(
         speaker != null -> "$speaker está falando"
         session.transmitting -> "Você está falando"
         others.isEmpty() -> "Só você no canal"
-        else -> "${others.size + 1}/8 participantes"
+        else -> "${others.size + 1}/${app.radinho.ptt.protocol.Validation.MAX_PARTICIPANTS} participantes"
     }
     val names = when {
         others.isEmpty() -> "Sem outros participantes"
@@ -1005,7 +994,6 @@ private fun AddChannelSheet(
     onOpenWifiJoin: () -> Unit,
     onOpenBluetoothHost: () -> Unit,
     onOpenBluetoothJoin: () -> Unit,
-    onOpenLocalJoin: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val complete = state.roomInput.length == 6
@@ -1046,11 +1034,6 @@ private fun AddChannelSheet(
                                 onEnterAuto(state.roomInput.takeIf { complete })
                             }
                         },
-                    )
-                    SecondaryButton(
-                        text = "Buscar canais locais (Wi-Fi e Bluetooth)",
-                        onClick = onOpenLocalJoin,
-                        icon = Icons.Rounded.Search,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
