@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.14/Radinho-1.4.14.apk> (fixo) |
-| SHA-256 do APK | `560930854afb5e3672a8780cd75ad0b42bde10d3ec3cb9bb9215dccd7d6af7e0` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.15/Radinho-1.4.15.apk> (fixo) |
+| SHA-256 do APK | `b935e8ca881910d03f998c400d69c85c24ddcb1aa4cf1b76c393eb81dd8567b0` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -236,6 +236,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   Home e seção Compartilhar nos ajustes.
 - Relay `1.2.0` redeployado com `ownerKey` legada aceita na primeira entrada
   (recuperação de canal antigo pelo criador).
+
+## 4.16 Publicação 1.4.15 (último a falar com horário)
+
+- APK `1.4.15` (`versionCode 20`) assinado v2 (`CN=Radinho`), 11.933.739 bytes,
+  SHA-256 `b935e8ca881910d03f998c400d69c85c24ddcb1aa4cf1b76c393eb81dd8567b0`, release `v1.4.15` com assets `Radinho-1.4.15.apk` e
+  `Radinho-latest.apk`.
+- `SessionState.lastSpeakerName`/`lastSpokeAt` registram o último turno (local ou
+  remoto) e Home + tela do canal exibem “Último a falar: Nome às HH:mm”.
 
 ## 5. Segurança e operação
 

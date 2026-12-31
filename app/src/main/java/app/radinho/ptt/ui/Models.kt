@@ -31,6 +31,9 @@ data class SessionState(
     val directTargetId: Int? = null,
     /** Id do proprietário atual da sala (primeiro a entrar; transfere ao sair). */
     val ownerId: Int? = null,
+    /** Último participante que falou (nome) e quando começou a falar (epoch ms). */
+    val lastSpeakerName: String? = null,
+    val lastSpokeAt: Long? = null,
     val notice: String? = null,
 ) {
     val others: List<PeerInfo> get() = peers.filter { it.id != myId }
@@ -159,3 +162,16 @@ data class UiState(
     /** Pessoas já vistas em canais, persistidas localmente. */
     val contacts: List<Contact> = emptyList(),
 )
+
+
+/** Horário local curto (HH:mm) do último turno de fala. */
+fun formatSpokeTime(epochMs: Long): String =
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(epochMs))
+
+/** Texto pronto do último a falar, ex. "Elizael às 14:32". */
+val ChannelUiState.lastSpokeText: String?
+    get() {
+        val name = session.lastSpeakerName ?: return null
+        val at = session.lastSpokeAt ?: return null
+        return "$name às ${formatSpokeTime(at)}"
+    }

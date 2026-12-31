@@ -210,7 +210,14 @@ class ChannelSession(
             return
         }
         // Estado e captura disparam juntos no mesmo toque; o worker inicia a gravação em seguida.
-        update { it.copy(transmitting = true, notice = null) }
+        update {
+            it.copy(
+                transmitting = true,
+                notice = null,
+                lastSpeakerName = currentName,
+                lastSpokeAt = clock(),
+            )
+        }
         if (!capture!!.start()) {
             update { it.copy(transmitting = false) }
             showNotice("Microfone indisponível.")
@@ -538,12 +545,15 @@ class ChannelSession(
                 playbackWarningShown = true
                 showNotice("Não foi possível reproduzir o áudio neste aparelho.", 3000L)
             }
+            val senderName = st.peers.firstOrNull { p -> p.id == senderId }?.name ?: "Alguém"
             update {
                 it.copy(
                     receiving = true,
                     receivingDirect = direct,
                     remoteSpeakerId = senderId,
                     transmitting = false,
+                    lastSpeakerName = senderName,
+                    lastSpokeAt = nowMs,
                 )
             }
         } else {

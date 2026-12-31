@@ -680,6 +680,17 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean) {
                 textAlign = TextAlign.Center,
             )
         }
+        val lastSpoke = channel.lastSpokeText
+        if (lastSpoke != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Último a falar: $lastSpoke",
+                style = MaterialTheme.typography.bodySmall,
+                color = CreamMuted.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 @Composable

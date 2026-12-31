@@ -125,6 +125,9 @@ reconexão breve e explícita (“Trocando para…”).
   canal (Voltar/minimizar, copiar código/endereço, Excluir para o proprietário
   e Encerrar com confirmação), além das abas de salas no rodapé; o topo do canal
   fica só com o título/estado e o PTT continua grande na região inferior central.
+- **Último a falar com horário**: o canal mostra “Último a falar: Nome às
+  HH:mm” no cartão da Home e na tela do canal, atualizado a cada novo turno
+  (local ou remoto).
 - **Aviso de atualização persistente**: a versão mais nova encontrada fica
   guardada no aparelho e o cartão **“Nova versão disponível”** continua na Home
   mesmo offline ou se a consulta ao GitHub falhar (rate limit/rede); só some
@@ -265,16 +268,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 - **Link estável (sempre a última versão):**
   <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk>
-- **Download desta versão:** [Radinho-1.4.14.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.14/Radinho-1.4.14.apk)
-  (também disponível em `/workspace/Radinho-1.4.14.apk` neste ambiente e em
+- **Download desta versão:** [Radinho-1.4.15.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.15/Radinho-1.4.15.apk)
+  (também disponível em `/workspace/Radinho-1.4.15.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `560930854afb5e3672a8780cd75ad0b42bde10d3ec3cb9bb9215dccd7d6af7e0`.
+- SHA-256 do APK final: `b935e8ca881910d03f998c400d69c85c24ddcb1aa4cf1b76c393eb81dd8567b0`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.14` (versionCode 19) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.15` (versionCode 20) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -282,7 +285,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.14.apk`.
+`adb install Radinho-1.4.15.apk`.
 
 ## Como usar
 

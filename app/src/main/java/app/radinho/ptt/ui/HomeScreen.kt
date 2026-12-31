@@ -785,6 +785,16 @@ private fun ActiveRoomCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            channel.lastSpokeText?.let { last ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Último a falar: $last",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
