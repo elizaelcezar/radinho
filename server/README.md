@@ -43,10 +43,10 @@ Verificação rápida com o servidor rodando:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
-# {"ok":true,"service":"radinho-relay","version":"1.2.2","rooms":0,"clients":0}
+# {"ok":true,"service":"radinho-relay","version":"1.2.3","rooms":0,"clients":0}
 
 curl -i http://127.0.0.1:8080/
-# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.2","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
+# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.3","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
 ```
 
 Exemplo mínimo de cliente local (salve como `cliente.mjs` dentro de `server/`
@@ -87,6 +87,7 @@ Todos os limites têm padrão no código; para testes ou ajustes programáticos,
 | `busyThrottleMs` | `250` | Intervalo mínimo entre avisos `busy` para o mesmo remetente. |
 | `heartbeatMs` | `30000` | Intervalo do ping WebSocket de controle do servidor. |
 | `statsIntervalMs` | `300000` | Intervalo do log agregado (só loga se algo mudou). |
+| `maxClientsPerRoom` | `16` | Limite de participantes por sala (configurável; padrão 16). |
 | `audioBackpressureBytes` | `8192` | Limite de `bufferedAmount` por destinatário para pular áudio. |
 | `maxConnections` | `500` | Máximo de conexões WebSocket abertas (inclui pré-hello). Inteiro positivo. |
 | `maxRooms` | `500` | Máximo de salas simultâneas. Inteiro positivo. |
@@ -106,7 +107,7 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 
 | Rota | Método | Resposta |
 | --- | --- | --- |
-| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.2","rooms":<n>,"clients":<n>}` |
+| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.3","rooms":<n>,"clients":<n>}` |
 | `/` | `GET` (ou `HEAD`) | `200` com nome, versão, protocolo e endpoints. |
 | qualquer outra rota | — | `404` JSON `{"t":"error","code":"not_found",...}`. |
 | `/` ou `/health` com outro método | — | `405` JSON `{"t":"error","code":"method_not_allowed",...}`. |
@@ -186,9 +187,9 @@ desconhecidos são ignorados.
   1..24 caracteres (contados por code point, sem quebrar emoji). Se faltar, não
   for string, ficar vazia ou só tiver controles/formatação/espaços, usa
   `"Convidado"`. Nomes maiores são truncados em 24 caracteres após a remoção.
-- Sala cheia (8 participantes): `room_full`, o 9º não entra e não gera `presence`.
+- Sala cheia (16 participantes): `room_full`, o 17º não entra e não gera `presence`.
 - Sala nova com `maxRooms` já atingido: `server_busy` (`"Servidor lotado; tente novamente"`)
-  e fechamento `1008`; salas existentes continuam aceitando até 8 participantes.
+  e fechamento `1008`; salas existentes continuam aceitando até 16 participantes.
 
 ### Códigos de erro e fechamento
 
@@ -196,7 +197,7 @@ desconhecidos são ignorados.
 | --- | --- | --- |
 | `bad_hello` | 1º quadro não é `hello` JSON v1 (JSON inválido, binário, `ping` etc.) ou timeout de hello. | `1008` |
 | `bad_room` | `room` ausente ou fora de `^[0-9]{6}$`. | `1008` |
-| `room_full` | Sala já tem 8 participantes. | `1008` |
+| `room_full` | Sala já tem 16 participantes. | `1008` |
 | `bad_id` | `id` não é inteiro em `1..65535`. | `1008` |
 | `too_large` | Mensagem acima de 4096 bytes. | `1009` (fechado pela `ws` após o erro) |
 | `rate_limited` | Flood: buckets de taxa esgotados. | `1008` |
@@ -210,7 +211,7 @@ cliente / UTF-8 inválido pela `ws`).
 
 ### Limites e proteções
 
-- **Sala**: máximo 8 clientes; sala vazia é removida imediatamente; sem estado
+- **Sala**: máximo 16 clientes; sala vazia é removida imediatamente; sem estado
   em disco.
 - **Limites globais antiabuso** (padrões; configuráveis em `createRelayServer`):
   `maxConnections` 500 conexões WS abertas (incluindo pré-hello),
@@ -350,6 +351,10 @@ servidor apenas escuta HTTP/WS na porta interna 8080.
 - **Instância única**: as salas vivem na memória deste processo. Não há
   coordenação entre réplicas; escalar horizontalmente sem afinidade quebraria
   o relay (mantenha 1 réplica ou use roteamento por sala no futuro).
+- **Logs de lotação (`room_occupancy`/`room_full`)**: a cada entrada/saída e
+  recusa por lotação o relay loga `roomRef` pseudônimo, `clients`, `peak`,
+  `limit` (`maxClientsPerRoom`) e `fullRejected`; cada `audio_turn` também
+  inclui `listeners`, `roomPeak`, `roomLimit` e `backpressureSkips` do turno.
 - **Logs técnicos de turno de fala (`audio_turn`)**: a cada turno encerrado o
   relay emite uma linha JSON com `roomRef`/`speakerRef` pseudônimos (hash),
   `kind` (broadcast/direct), `startedAt`, `durationMs`, `frames`,

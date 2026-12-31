@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.2';
+export const VERSION = '1.2.3';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -21,11 +21,12 @@ export const DEFAULTS = Object.freeze({
   statsIntervalMs: 300000,
   maxConnections: 500,
   maxRooms: 500,
+  maxClientsPerRoom: 16,
   maxPendingHellos: 100,
 });
 
 const WS_PATH = '/ws';
-const MAX_CLIENTS_PER_ROOM = 8;
+const DEFAULT_MAX_CLIENTS_PER_ROOM = 16;
 const MAX_PAYLOAD_BYTES = 4096;
 const AUDIO_PACKET_BYTES = 325;
 const AUDIO_TYPE_BYTE = 0x01;
@@ -95,6 +96,7 @@ const defaultLogger = {
  * @param {number} [options.maxConnections=500] conexões WS abertas (inclui pré-hello)
  * @param {number} [options.maxRooms=500] salas simultâneas
  * @param {number} [options.maxPendingHellos=100] conexões WS ainda sem hello
+ * @param {number} [options.maxClientsPerRoom=16] participantes por sala
  * @param {{info?:Function,warn?:Function,error?:Function}|null} [options.logger]
  */
 export function createRelayServer(options = {}) {
@@ -108,6 +110,7 @@ export function createRelayServer(options = {}) {
   const maxConnections = options.maxConnections ?? DEFAULTS.maxConnections;
   const maxRooms = options.maxRooms ?? DEFAULTS.maxRooms;
   const maxPendingHellos = options.maxPendingHellos ?? DEFAULTS.maxPendingHellos;
+  const maxClientsPerRoom = options.maxClientsPerRoom ?? DEFAULT_MAX_CLIENTS_PER_ROOM;
   const audioBackpressureBytes =
     options.audioBackpressureBytes ?? DEFAULT_AUDIO_BACKPRESSURE_BYTES;
   const logger = options.logger === undefined ? defaultLogger : options.logger;
@@ -127,6 +130,7 @@ export function createRelayServer(options = {}) {
     maxConnections,
     maxRooms,
     maxPendingHellos,
+    maxClientsPerRoom,
   })) {
     if (!Number.isInteger(value) || value < 1) {
       throw new TypeError(`${name} deve ser um inteiro positivo`);
@@ -779,8 +783,18 @@ export function createRelayServer(options = {}) {
       fail(conn, 'server_busy', SERVER_BUSY_MESSAGE);
       return;
     }
-    if (room && room.clients.size >= MAX_CLIENTS_PER_ROOM) {
-      fail(conn, 'room_full', 'Sala cheia (máximo de 8 participantes)');
+    if (room && room.clients.size >= maxClientsPerRoom) {
+      room.fullRejected += 1;
+      // Log de lotação: referência pseudônima da sala, sem nomes/IPs.
+      emit('warn', {
+        event: 'room_full',
+        roomRef: logRef(roomCode),
+        clients: room.clients.size,
+        peak: room.peakClients,
+        limit: maxClientsPerRoom,
+        fullRejected: room.fullRejected,
+      });
+      fail(conn, 'room_full', `Sala cheia (máximo de ${maxClientsPerRoom} participantes)`);
       return;
     }
 
@@ -801,6 +815,9 @@ export function createRelayServer(options = {}) {
         blockedNames: new Set(),
         deleted: false,
         audioTurns: new Map(),
+        peakClients: 0,
+        fullRejected: 0,
+        backpressureSkips: 0,
       };
       rooms.set(roomCode, room);
     }
@@ -835,6 +852,15 @@ export function createRelayServer(options = {}) {
     }
     // Map mantém a ordem estável de entrada na sala.
     room.clients.set(conn.ws, conn);
+    if (room.clients.size > room.peakClients) room.peakClients = room.clients.size;
+    emit('info', {
+      event: 'room_occupancy',
+      roomRef: logRef(roomCode),
+      clients: room.clients.size,
+      peak: room.peakClients,
+      limit: maxClientsPerRoom,
+      fullRejected: room.fullRejected,
+    });
     counters.hellosAccepted += 1;
 
     sendJsonTo(conn, { t: 'welcome', v: 1, id: assignedId, room: roomCode });
@@ -876,6 +902,7 @@ export function createRelayServer(options = {}) {
       turn.lostFrames >= 2 ||
       turn.maxGapMs > AUDIO_CUT_MAX_GAP_MS ||
       (durationMs >= 200 && coverage < AUDIO_CUT_MIN_COVERAGE);
+    const listeners = Math.max(0, room.clients.size - 1);
     // Log técnico do turno: nunca inclui amostras/áudio, só metadados para avaliar cortes.
     emit('info', {
       event: 'audio_turn',
@@ -894,6 +921,10 @@ export function createRelayServer(options = {}) {
       duplicates: turn.duplicates,
       maxGapMs: Math.round(turn.maxGapMs),
       avgGapMs: Number(avgGapMs.toFixed(1)),
+      listeners,
+      roomPeak: room.peakClients,
+      roomLimit: maxClientsPerRoom,
+      backpressureSkips: Math.max(0, room.backpressureSkips - (turn.bpStart ?? 0)),
       cutSuspected,
     });
   }
@@ -924,6 +955,7 @@ export function createRelayServer(options = {}) {
         maxGapMs: 0,
         gapMsSum: 0,
         gapCount: 0,
+        bpStart: room.backpressureSkips,
       };
       room.audioTurns.set(conn.id, turn);
     }
@@ -1014,19 +1046,20 @@ export function createRelayServer(options = {}) {
     packet.writeUInt16BE(conn.id, 1);
     if (direct) {
       counters.audioDirectFramesAccepted += 1;
-      relayAudioTo(directTarget, packet);
+      relayAudioTo(directTarget, packet, room);
     } else {
       counters.audioFramesAccepted += 1;
       relayAudio(room, conn, packet);
     }
   }
 
-  function relayAudioTo(target, packet) {
+  function relayAudioTo(target, packet, room = null) {
     if (!target) return;
     const ws = target.ws;
     if (ws.readyState !== WebSocket.OPEN) return;
     if (ws.bufferedAmount > audioBackpressureBytes) {
       counters.audioBackpressureSkips += 1;
+      if (room) room.backpressureSkips += 1;
       return;
     }
     try {
@@ -1039,7 +1072,7 @@ export function createRelayServer(options = {}) {
   function relayAudio(room, sender, packet) {
     for (const c of room.clients.values()) {
       if (c === sender) continue; // nunca ecoa ao remetente
-      relayAudioTo(c, packet);
+      relayAudioTo(c, packet, room);
     }
   }
 
@@ -1076,6 +1109,14 @@ export function createRelayServer(options = {}) {
     if (room.floor && room.floor.senderId === conn.id) {
       room.floor = null;
     }
+    emit('info', {
+      event: 'room_occupancy',
+      roomRef: logRef(room.code),
+      clients: room.clients.size,
+      peak: room.peakClients,
+      limit: maxClientsPerRoom,
+      fullRejected: room.fullRejected,
+    });
     // Quem falava em privado para este participante precisa escolher outro destino.
     for (const c of room.clients.values()) {
       if (c.dmTarget === conn.id) c.dmTarget = null;

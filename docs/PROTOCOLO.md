@@ -81,7 +81,7 @@ descartado e o destino é limpo — **nunca** há fallback para broadcast.
   fallback `"Convidado"`.
 - `id`: inteiro 1..65535. Em colisão na sala, o servidor/hub atribui outro id
   livre e informa no `welcome`.
-- Limite: **8 participantes por sala** (incluindo o host no modo local).
+- Limite: **16 participantes por sala** (incluindo o host no modo local).
 - `dm`: `v` precisa ser `1` e `to` inteiro em `0..65535`; inválido limpa o
   destino (fail-closed).
 - `kick`/`block`: `v == 1` e `target` inteiro em `1..65535`, diferente do
@@ -153,7 +153,7 @@ sala, `room` (seção 7.1).
   (`listenUsingRfcommWithServiceRecord("Radinho", UUID)`).
 - Mesmo enquadramento de comprimento do TCP (seção 3.2).
 - Host: aceita conexões de celulares **já pareados** no sistema; cada conexão
-  entra no mesmo hub (até 8 participantes no total).
+  entra no mesmo hub (até 16 participantes no total).
 - Cliente: escolhe um aparelho pareado na lista e conecta com timeout de 8 s;
   envia `hello` e aguarda `welcome` por até 5 s.
 - Não é necessário scanner: a lista usa apenas aparelhos pareados. O pareamento
@@ -189,7 +189,7 @@ Regras idênticas de sala e de fluxo:
 ## 5. Servidor Internet — HTTP
 
 - `GET /health` → `200 application/json`:
-  `{"ok":true,"service":"radinho-relay","version":"1.2.2","rooms":0,"clients":0}`
+  `{"ok":true,"service":"radinho-relay","version":"1.2.3","rooms":0,"clients":0}`
 - `GET /` → `200 application/json` com nome, versão e endpoints (sem HTML).
 - WebSocket em `/ws`; qualquer outro caminho → `404` JSON; upgrade com
   `Origin` → `403` JSON (`forbidden_origin`).
@@ -199,7 +199,7 @@ Regras idênticas de sala e de fluxo:
   `maxPendingHellos` (padrão 100). Ao exceder: `503` JSON com
   `code:"server_busy"` no upgrade, ou `error`/`server_busy` (fechamento 1008)
   ao tentar criar sala além do limite. Salas existentes continuam aceitando
-  até 8 participantes.
+  até 16 participantes.
 - Rate Limiting/WAF por IP no hostname público (Cloudflare) continua sendo a
   defesa recomendada contra abuso; os limites acima são a última barreira do
   processo.
@@ -312,7 +312,7 @@ troca de transporte faz uma reconexão breve e explícita (“Trocando para…�
   salva muda o app para o modo em que ela foi criada. No Automático, o código
   isola a sala em Wi‑Fi local/Bluetooth e no fallback Internet; no modo
   Internet, a sala é isolada no relay. Cada código é uma sala independente no
-  mesmo relay (até 8 participantes por sala, várias salas simultâneas).
+  mesmo relay (até 16 participantes por sala, várias salas simultâneas).
 - O app pode manter **várias salas ativas simultaneamente** (uma sessão por
   sala, cada uma com seu próprio `hello`/`welcome` e `dm`); a sala em foco usa o
   PTT e reproduz áudio, enquanto as demais continuam conectadas com o áudio

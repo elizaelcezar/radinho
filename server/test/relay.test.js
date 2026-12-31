@@ -344,7 +344,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.2');
+  assert.equal(pkg.version, '1.2.3');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -372,7 +372,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.2',
+    version: '1.2.3',
     rooms: 0,
     clients: 0,
   });
@@ -381,7 +381,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.2');
+  assert.equal(root.json.version, '1.2.3');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -525,7 +525,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.2',
+    version: '1.2.3',
     rooms: 1,
     clients: 1,
   });
@@ -805,11 +805,11 @@ test('áudio direto: dm não cruza sala, some quando destino sai e aceita novo d
   assert.deepEqual(gotC[gotC.length - 1].data, expectedRelayed(pC, 1));
 });
 
-test('sala cheia: 8 participantes; o 9º recebe room_full (1008) e não entra', async (t) => {
+test('sala cheia: 16 participantes; o 17º recebe room_full (1008) e não entra', async (t) => {
   const ctx = await startRelay(t);
   const clients = [];
   const expectedPeers = [];
-  for (let i = 1; i <= 8; i += 1) {
+  for (let i = 1; i <= 16; i += 1) {
     const c = await ctx.connect();
     clients.push(c);
     const w = await helloOk(c, '444444', i, `P${i}`);
@@ -817,15 +817,15 @@ test('sala cheia: 8 participantes; o 9º recebe room_full (1008) e não entra', 
     expectedPeers.push({ id: i, name: `P${i}` });
   }
   // Ordem estável de entrada para o primeiro e o último.
-  await waitPresence(clients[0], expectedPeers, 8);
-  await waitPresence(clients[7], expectedPeers, 1);
+  await waitPresence(clients[0], expectedPeers, 16);
+  await waitPresence(clients[15], expectedPeers, 1);
 
-  const ninth = await ctx.connect();
-  await ninth.sendJson({ t: 'hello', v: 1, room: '444444', id: 99, name: 'Nono' });
-  const err = await expectError(ninth, 'room_full', 1008);
+  const extra = await ctx.connect();
+  await extra.sendJson({ t: 'hello', v: 1, room: '444444', id: 99, name: 'Extra' });
+  const err = await expectError(extra, 'room_full', 1008);
   assert.equal(err.message.length > 0, true);
   assert.equal(
-    ninth.jsonMessages().some((m) => m.t === 'welcome'),
+    extra.jsonMessages().some((m) => m.t === 'welcome'),
     false,
   );
 
@@ -833,18 +833,18 @@ test('sala cheia: 8 participantes; o 9º recebe room_full (1008) e não entra', 
   await delay(80);
   assert.equal(
     clients[0].jsonMessages().filter((m) => m && m.t === 'presence').length,
-    8,
+    16,
   );
   const health = await httpGet(ctx.base, '/health');
   assert.equal(health.json.rooms, 1);
-  assert.equal(health.json.clients, 8);
-  // Os 8 seguem funcionando: último fala e o primeiro recebe.
+  assert.equal(health.json.clients, 16);
+  // Os 16 seguem funcionando: último fala e o primeiro recebe.
   const p = makeAudioPacket({ seq: 1 });
-  await clients[7].sendBinary(p);
+  await clients[15].sendBinary(p);
   const [got] = await clients[0].waitBinaryCount(1);
-  assert.deepEqual(got.data, expectedRelayed(p, 8));
-  // O 9º não consegue nem falar (já fechado).
-  assert.equal(ninth.closed.code, 1008);
+  assert.deepEqual(got.data, expectedRelayed(p, 16));
+  // O 17º não consegue nem falar (já fechado).
+  assert.equal(extra.closed.code, 1008);
 });
 
 test('sala inválida: bad_room (1008) e nenhuma sala é criada', async (t) => {
@@ -1964,4 +1964,36 @@ test('log técnico de turno de fala: detecta lacunas de sequência sem registrar
   assert.equal('audio' in turn || 'samples' in turn || 'payload' in turn, false);
   const raw = JSON.stringify(turn);
   assert.equal(raw.includes('515151') || raw.includes('Ana'), false);
+});
+
+
+test('lotação: logs room_occupancy e room_full pseudônimos com limite configurável', async (t) => {
+  const lines = [];
+  const logger = {
+    info: (line) => lines.push(JSON.parse(line)),
+    warn: (line) => lines.push(JSON.parse(line)),
+    error: (line) => lines.push(JSON.parse(line)),
+  };
+  const ctx = await startRelay(t, { logger, maxClientsPerRoom: 2 });
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  await helloOk(a, '323232', 1, 'Ana');
+  await helloOk(b, '323232', 2, 'Bia');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 1);
+  const c = await ctx.connect();
+  await c.sendJson({ t: 'hello', v: 1, room: '323232', id: 3, name: 'Caio' });
+  const err = await expectError(c, 'room_full', 1008);
+  assert.ok(err.message.includes('2'));
+
+  const occ = lines.filter((l) => l.event === 'room_occupancy');
+  assert.ok(occ.length >= 2);
+  assert.equal(occ.some((l) => l.clients === 2 && l.peak === 2 && l.limit === 2), true);
+  const full = lines.find((l) => l.event === 'room_full');
+  assert.ok(full);
+  assert.equal(full.clients, 2);
+  assert.equal(full.limit, 2);
+  assert.equal(full.fullRejected, 1);
+  assert.equal(typeof full.roomRef, 'string');
+  const raw = JSON.stringify(lines);
+  assert.equal(raw.includes('323232') || raw.includes('Ana') || raw.includes('Bia'), false);
 });
