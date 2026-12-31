@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.21/Radinho-1.4.21.apk> (fixo) |
-| SHA-256 do APK | `3fd4e5e29155c7d17dca0ad3632c3242f8b3ca85b0d826783eff0cb9df536fd2` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.22/Radinho-1.4.22.apk> (fixo) |
+| SHA-256 do APK | `81ac24f80373addda5ef078cb6f3d2a1fa93e60736dccdd19767754a6dfc306c` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -320,6 +320,16 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   diálogos/sheets; bip de PTT antes do microfone.
 - Relay 1.2.4: página pública `/baixar` com Open Graph + `/radinho-icon.png`;
   WhatsApp compartilha link com preview de ícone pequeno + texto.
+
+## 4.25 Publicação 1.4.22 / relay 1.2.5 (roster offline, leave e keepalive)
+
+- APK `1.4.22` (`versionCode 27`) assinado v2 (`CN=Radinho`), 11.934.263 bytes,
+  SHA-256 `81ac24f80373addda5ef078cb6f3d2a1fa93e60736dccdd19767754a6dfc306c`, release `v1.4.22` com assets `Radinho-1.4.22.apk` e
+  `Radinho-latest.apk`.
+- Relay 1.2.5: roster com offline, `leave` explícito (`removed`), reconexão
+  mesma `ownerKey` sem duplicar; health OK.
+- App: envia `leave` ao sair, respeita `online:false`/`removed`, serviço
+  `START_STICKY` com ping silencioso de 45 s e wake lock renovado.
 
 ## 5. Segurança e operação
 

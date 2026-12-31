@@ -473,7 +473,7 @@ class ChannelSession(
             }
             if (!LocalHub.isJsonFrame(frame)) continue
             when (val msg = Messages.parseServerMessage(frame.toString(Charsets.UTF_8))) {
-                is ServerMessage.Presence -> onPresence(msg.peers, msg.ownerId)
+                is ServerMessage.Presence -> onPresence(msg.peers, msg.ownerId, msg.removed)
                 is ServerMessage.Busy -> onBusy()
                 is ServerMessage.ErrorMsg -> return Messages.errorMessageFor(msg.code, msg.message)
                 else -> Unit // welcome repetido, pong e desconhecidas são ignorados
@@ -482,25 +482,28 @@ class ChannelSession(
         return null
     }
 
-    private fun onPresence(peers: List<PeerInfo>, ownerId: Int?) {
+    private fun onPresence(peers: List<PeerInfo>, ownerId: Int?, removed: List<Int> = emptyList()) {
         val selfId = myId
-        val incoming = peers.filter { it.id != 0 }.distinctBy { it.id }
+        val removedSet = removed.toSet()
+        val incoming = peers.filter { it.id != 0 && it.id !in removedSet }.distinctBy { it.id }
         val incomingById = incoming.associateBy { it.id }
         val incomingOnlineNames = incoming.filter { it.online && it.id != selfId }.map { it.name }.toSet()
         val merged = ArrayList<PeerInfo>(incoming.size + 4)
         val addedIds = HashSet<Int>()
-        // Preserva a ordem dos participantes já conhecidos; quem saiu/ficou inativo vira offline.
+        // Preserva a ordem dos participantes já conhecidos; quem ficou inativo vira offline.
         for (old in _state.value.peers) {
-            if (old.id == selfId) continue
+            if (old.id == selfId || old.id in removedSet) continue
+            // Evita "eu offline" duplicado de conexões antigas com o mesmo nome.
+            if (!old.online && old.name == currentName) continue
             val now = incomingById[old.id]
             if (now != null) {
-                if (addedIds.add(now.id)) merged.add(now.copy(online = true))
+                if (addedIds.add(now.id)) merged.add(now.copy(online = now.online))
             } else if (old.name !in incomingOnlineNames) {
-                // Continua listado como offline até voltar (mesmo id/nome) ou sair do canal.
                 if (addedIds.add(old.id)) merged.add(old.copy(online = false))
             }
         }
         for (p in incoming) {
+            if (p.id in removedSet) continue
             if (addedIds.add(p.id)) merged.add(if (p.id == selfId) p.copy(online = true, name = currentName) else p)
         }
         if (merged.none { it.id == selfId }) {
@@ -609,6 +612,23 @@ class ChannelSession(
     }
 
     /** Encerramento pelo usuário (ou limpeza): libera tudo sem disparar onEnded. */
+    /** Aviso explícito de saída: o servidor remove o participante do roster. */
+    fun leave() {
+        if (!closed) {
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    kotlinx.coroutines.withTimeoutOrNull(200L) {
+                        transport?.send(Messages.leave().toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+        }
+        close()
+    }
+
+    /** Ping silencioso para manter a conexão viva (NAT/operadora). */
+    fun ping() = sendJsonControl(Messages.ping())
+
     fun close() {
         closed = true
         ended.set(true)

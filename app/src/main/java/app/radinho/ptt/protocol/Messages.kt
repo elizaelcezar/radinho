@@ -21,7 +21,7 @@ sealed interface ClientMessage {
 /** Mensagens hub/servidor → cliente. */
 sealed interface ServerMessage {
     data class Welcome(val v: Int, val id: Int, val room: String?) : ServerMessage
-    data class Presence(val v: Int, val peers: List<PeerInfo>, val ownerId: Int? = null) : ServerMessage
+    data class Presence(val v: Int, val peers: List<PeerInfo>, val ownerId: Int? = null, val removed: List<Int> = emptyList()) : ServerMessage
     data class Busy(val v: Int) : ServerMessage
     data class Pong(val v: Int) : ServerMessage
     data class ErrorMsg(val v: Int, val code: String, val message: String) : ServerMessage
@@ -48,6 +48,8 @@ object Messages {
     }
 
     fun ping(): String = "{\"t\":\"ping\"}"
+
+    fun leave(): String = "{\"t\":\"leave\",\"v\":$VERSION}"
 
     /** Comando de áudio direto: [to] é o id do participante ou null/0 para falar com todos. */
     fun directTarget(to: Int?, v: Int = VERSION): String =
@@ -160,7 +162,9 @@ object Messages {
                     peers.add(PeerInfo(id, name, online))
                 }
                 val ownerId = Validation.parseIntId(root["owner"])
-                ServerMessage.Presence(v, peers, ownerId)
+                val removedRaw = root["removed"] as? List<*> ?: emptyList<Any?>()
+                val removed = removedRaw.mapNotNull { (it as? Number)?.toInt() }
+                ServerMessage.Presence(v, peers, ownerId, removed)
             }
             "busy" -> ServerMessage.Busy(v)
             "pong" -> ServerMessage.Pong(v)

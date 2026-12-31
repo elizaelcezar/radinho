@@ -139,6 +139,15 @@ class AutoController(
         }
     }
 
+    fun leave() {
+        runCatching { internetSession?.leave() }
+        stop()
+    }
+
+    fun ping() {
+        runCatching { internetSession?.ping() }
+    }
+
     fun stop() {
         if (stopped) return
         stopped = true

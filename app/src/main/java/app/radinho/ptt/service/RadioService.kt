@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 /**
  * Serviço em primeiro plano dono de uma ou mais salas ativas simultaneamente
@@ -83,6 +84,7 @@ class RadioService : Service() {
     private var audioSilenced = false
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private var keepAliveJob: kotlinx.coroutines.Job? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var audioFocusRequest: AudioFocusRequest? = null
 
@@ -151,7 +153,7 @@ class RadioService : Service() {
                 if (slots.isEmpty()) stopSelfSafely()
             }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -258,6 +260,8 @@ class RadioService : Service() {
         val target = key ?: focusedKey ?: return
         val slot = slots.remove(target) ?: return
         mutedKeys.remove(target)
+        runCatching { slot.session?.leave() }
+        runCatching { slot.autoController?.leave() }
         cleanupSlot(slot)
         if (slots.isEmpty()) {
             focusedKey = null
@@ -620,6 +624,7 @@ class RadioService : Service() {
             )
         }
         if (focused != null) updateNotification(focused)
+        ensureKeepAlive()
         val pending = pendingTalkKey
         if (pending != null) {
             val slot = slots[pending]
@@ -648,6 +653,29 @@ class RadioService : Service() {
             _state.value = RadioState(channel = null, channels = emptyList(), focusedKey = null, endNotice = message, endNoticeId = noticeCounter)
         } else {
             _state.update { it.copy(endNotice = message, endNoticeId = noticeCounter) }
+        }
+    }
+
+    /** Ping silencioso periódico para manter NAT/vivo enquanto houver canal ativo. */
+    private fun ensureKeepAlive() {
+        if (slots.isEmpty()) {
+            keepAliveJob?.cancel()
+            keepAliveJob = null
+            return
+        }
+        if (keepAliveJob?.isActive == true) return
+        keepAliveJob = serviceScope.launch {
+            while (isActive && slots.isNotEmpty()) {
+                kotlinx.coroutines.delay(45_000L)
+                if (slots.isEmpty()) break
+                slots.values.forEach { slot ->
+                    runCatching { slot.session?.ping() ?: slot.autoController?.ping() }
+                }
+                runCatching {
+                    wakeLock?.let { if (!it.isHeld) it.acquire(WAKE_LOCK_TIMEOUT_MS) }
+                }
+                updateSpeakingNotification()
+            }
         }
     }
 
@@ -709,6 +737,8 @@ class RadioService : Service() {
     }
 
     private fun releaseRuntimeResources() {
+        keepAliveJob?.cancel()
+        keepAliveJob = null
         runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
         wakeLock = null
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
