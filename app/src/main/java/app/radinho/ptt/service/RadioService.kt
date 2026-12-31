@@ -740,6 +740,8 @@ class RadioService : Service() {
             }
             manager.createNotificationChannel(channel)
         }
+        // Canal antigo (sem full-screen intent) é removido para o novo valer.
+        runCatching { manager.deleteNotificationChannel("radinho_falando") }
         if (manager.getNotificationChannel(CHANNEL_ID_TALKING) == null) {
             val talking = NotificationChannel(
                 CHANNEL_ID_TALKING,
@@ -840,6 +842,9 @@ class RadioService : Service() {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(buildOpenPending(speaking.key))
+            // Full-screen intent + categoria chamada garante o heads-up mesmo com tela
+            // apagada/bloqueada e em canais silenciosos de fabricantes agressivos.
+            .setFullScreenIntent(buildOpenPending(speaking.key), true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -937,7 +942,7 @@ class RadioService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_radinho)
-            .setColor(0xFFFF6B2C.toInt())
+            .setColor(0xFFFF790D.toInt())
             .setContentTitle(NotificationTexts.title(channel))
             .setContentText(NotificationTexts.text(channel))
             .setContentIntent(openPending)
@@ -959,7 +964,7 @@ class RadioService : Service() {
         const val NOTIFICATION_ID = 101
         const val SPEAKING_NOTIFICATION_ID = 102
         const val CHANNEL_ID = "radinho_canal"
-        const val CHANNEL_ID_TALKING = "radinho_falando"
+        const val CHANNEL_ID_TALKING = "radinho_falando_v2"
         const val ACTION_TOGGLE_TALK = "app.radinho.ptt.action.TOGGLE_TALK"
         const val WAKE_LOCK_TAG = "radinho:canal"
         const val WIFI_LOCK_TAG = "radinho:wifi"

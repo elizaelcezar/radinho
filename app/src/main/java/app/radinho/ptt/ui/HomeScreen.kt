@@ -218,15 +218,6 @@ fun HomeScreen(
                     color = Cream,
                 )
             }
-            IconActionButton(
-                icon = Icons.Rounded.Share,
-                contentDescription = "Compartilhar Radinho",
-                onClick = { shareRadinhoToWhatsApp(context) },
-                modifier = Modifier.align(Alignment.TopEnd),
-                background = Surface2,
-                tint = Orange,
-                size = 42.dp,
-            )
         }
         Spacer(Modifier.height(4.dp))
 
@@ -349,14 +340,23 @@ fun HomeScreen(
             }
 
         }
-        Spacer(Modifier.height(172.dp))
+        Spacer(Modifier.height(230.dp))
     }
     HomeBottomBar(
         modifier = Modifier.align(Alignment.BottomCenter),
         onOpenContacts = onOpenContacts,
         onOpenSettings = onOpenSettings,
+        onShare = { shareRadinhoToWhatsApp(context) },
     ) {
         if (hasActive) {
+            IconActionButton(
+                icon = Icons.Rounded.Search,
+                contentDescription = "Buscar canais locais (Wi-Fi e Bluetooth)",
+                onClick = onOpenLocalJoin,
+                background = Surface2,
+                tint = Orange,
+                size = 46.dp,
+            )
             PrimaryButton(
                 text = "Criar ou entrar em outro canal",
                 onClick = {
@@ -369,6 +369,14 @@ fun HomeScreen(
         } else {
             when (effectiveMode) {
                 Mode.INTERNET -> {
+                    IconActionButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "Buscar canais locais (Wi-Fi e Bluetooth)",
+                        onClick = onOpenLocalJoin,
+                        background = Surface2,
+                        tint = Orange,
+                        size = 46.dp,
+                    )
                     SecondaryButton(
                         text = "Criar canal",
                         onClick = { onCreateRoom(Mode.INTERNET) },
@@ -378,10 +386,18 @@ fun HomeScreen(
                         text = if (complete) "Entrar no canal" else "Entrar",
                         onClick = onEnterInternet,
                         enabled = complete,
-                        modifier = Modifier.weight(1.2f),
+                        modifier = Modifier.weight(1.15f),
                     )
                 }
                 Mode.AUTO -> {
+                    IconActionButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "Buscar canais locais (Wi-Fi e Bluetooth)",
+                        onClick = onOpenLocalJoin,
+                        background = Surface2,
+                        tint = Orange,
+                        size = 46.dp,
+                    )
                     SecondaryButton(
                         text = "Criar canal",
                         onClick = { onCreateRoom(Mode.AUTO) },
@@ -391,7 +407,7 @@ fun HomeScreen(
                         text = if (complete) "Entrar no canal" else "Entrar",
                         onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
                         enabled = !partial,
-                        modifier = Modifier.weight(1.2f),
+                        modifier = Modifier.weight(1.15f),
                     )
                 }
                 Mode.WIFI -> {
@@ -459,6 +475,7 @@ fun HomeScreen(
 private fun HomeBottomBar(
     onOpenContacts: () -> Unit,
     onOpenSettings: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
@@ -495,6 +512,12 @@ private fun HomeBottomBar(
                 modifier = Modifier.weight(1f),
             )
         }
+        HomeShortcutButton(
+            text = "Indicar para um amigo",
+            icon = Icons.Rounded.Share,
+            onClick = onShare,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

@@ -294,6 +294,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         val previous = _ui.value.channels.associate { ch ->
             ch.key to ch.session.peers.filter { it.id != ch.session.myId }.map { it.id }.toSet()
         }
+        val previousReceiving = _ui.value.channels.filter { it.session.receiving }.map { it.key }.toSet()
         val incoming = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
         var joined = false
         var left = false
@@ -303,6 +304,11 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             if (now.any { it !in old }) joined = true
             if (old.any { it !in now }) left = true
         }
+        // Fim de fala remota: toca o roger beep para avisar que o outro terminou.
+        val remoteEnded = incoming.any { ch ->
+            ch.key in previousReceiving && !ch.session.receiving && !ch.session.transmitting
+        }
+        if (remoteEnded) SoundFeedback.play(UiSound.PTT_STOP)
         if (joined) SoundFeedback.play(UiSound.PEER_JOIN) else if (left) SoundFeedback.play(UiSound.PEER_LEAVE)
         // Persiste canais ativos (Internet/Automático) para restaurar ao reabrir/atualizar.
         val activeNow = incoming
@@ -846,9 +852,9 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopTalking() {
-        val wasTalking = _ui.value.channel?.session?.transmitting == true
+        // Sempre toca o roger beep ao soltar, mesmo em toque rápido antes do estado atualizar.
         binder?.stopTalking()
-        if (wasTalking) SoundFeedback.play(UiSound.PTT_STOP)
+        SoundFeedback.play(UiSound.PTT_STOP)
     }
 
     fun toggleTalking() {

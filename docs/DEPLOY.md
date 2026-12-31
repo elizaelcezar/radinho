@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.16/Radinho-1.4.16.apk> (fixo) |
-| SHA-256 do APK | `fa0206a9f983ef1a88a116470b9087cc6028e6e324be4a6562c12cc25532672f` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.17/Radinho-1.4.17.apk> (fixo) |
+| SHA-256 do APK | `a4bfdc27758150e59827b6e534fc05e7fba1819473374aea3a0ed622b00dfc58` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -270,6 +270,16 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   pausa > 220 ms ou cobertura < 85%).
 - Sem gravação/armazenamento de áudio, sem nomes, salas ou IPs no log.
 - 45/45 testes; healthcheck `version: 1.2.2`; redeploy no Dokploy.
+
+## 4.20 Publicação 1.4.17 (busca local/compartilhar na barra, sons de comunicador, heads-up, cor da notificação)
+
+- APK `1.4.17` (`versionCode 22`) assinado v2 (`CN=Radinho`), 11.933.783 bytes,
+  SHA-256 `a4bfdc27758150e59827b6e534fc05e7fba1819473374aea3a0ed622b00dfc58`, release `v1.4.17` com assets `Radinho-1.4.17.apk` e
+  `Radinho-latest.apk`.
+- Home: lupa individual de busca local + Criar canal/Entrar e linha “Indicar para um amigo”.
+- Sons sintetizados estilo comunicador (PTT start + roger beep de fim local/remoto).
+- Notificação flutuante com full-screen intent/categoria chamada e cor `#FF790D`.
+- Relay 1.2.2 com log técnico `audio_turn` sem gravar áudio.
 
 ## 5. Segurança e operação
 
