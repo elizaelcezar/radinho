@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.18/Radinho-1.4.18.apk> (fixo) |
-| SHA-256 do APK | `849aa49eff6fd8207fe5d3c0a5e9b6eb3cffb38d6d8a6af0ef7b11b7d3f5b73c` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.19/Radinho-1.4.19.apk> (fixo) |
+| SHA-256 do APK | `72fa25dc2572bff82cc5bb1e598ec7c86d02e9e834e689f5a79418ebedd141a9` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -291,6 +291,15 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - App 1.4.18 (versionCode 23), 11.933.783 bytes, SHA-256 `849aa49eff6fd8207fe5d3c0a5e9b6eb3cffb38d6d8a6af0ef7b11b7d3f5b73c`, release `v1.4.18`
   com assets `Radinho-1.4.18.apk` e `Radinho-latest.apk`; relay 1.2.3 com 46/46
   testes; redeploy Dokploy.
+
+## 4.22 Publicação 1.4.19 (Home com botão único Hub/Menu)
+
+- APK `1.4.19` (`versionCode 24`) assinado v2 (`CN=Radinho`), 11.933.783 bytes,
+  SHA-256 `72fa25dc2572bff82cc5bb1e598ec7c86d02e9e834e689f5a79418ebedd141a9`, release `v1.4.19` com assets `Radinho-1.4.19.apk` e
+  `Radinho-latest.apk`.
+- Barra inferior da Home vira um único botão **Menu** que abre uma folha em
+  lista com Buscar canais locais, Criar canal, Entrar em canal, Contatos,
+  Configurações e Indicar para um amigo.
 
 ## 5. Segurança e operação
 

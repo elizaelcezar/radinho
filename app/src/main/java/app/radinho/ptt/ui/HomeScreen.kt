@@ -50,6 +50,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Logout
@@ -100,6 +103,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.radinho.ptt.service.ChannelUiPolicy
+import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.IconActionButton
 import app.radinho.ptt.ui.components.PanelCard
 import app.radinho.ptt.ui.components.PrimaryButton
@@ -147,9 +151,9 @@ fun HomeScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     var addingRoom by remember { mutableStateOf(false) }
+    var showHub by remember { mutableStateOf(false) }
     var confirmEndKey by remember { mutableStateOf<String?>(null) }
     val hasActive = state.channels.isNotEmpty()
-    LaunchedEffect(hasActive) { if (!hasActive) addingRoom = false }
     val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
     val complete = state.roomInput.length == 6
     val partial = state.roomInput.isNotEmpty() && !complete
@@ -340,83 +344,18 @@ fun HomeScreen(
             }
 
         }
-        Spacer(Modifier.height(230.dp))
+        Spacer(Modifier.height(104.dp))
     }
-    HomeBottomBar(
-        modifier = Modifier.align(Alignment.BottomCenter),
-        onOpenContacts = onOpenContacts,
-        onOpenSettings = onOpenSettings,
-        onShare = { shareRadinhoToWhatsApp(context) },
-    ) {
-        if (hasActive) {
-            SecondaryButton(
-                text = "Buscar",
-                onClick = onOpenLocalJoin,
-                icon = Icons.Rounded.Search,
-                modifier = Modifier.weight(0.8f),
-            )
-            PrimaryButton(
-                text = "Outro canal",
-                onClick = {
-                    onRoomChange("")
-                    addingRoom = true
-                },
-                icon = Icons.Rounded.Add,
-                modifier = Modifier.weight(1.2f),
-            )
-        } else {
-            when (effectiveMode) {
-                Mode.INTERNET -> {
-                    SecondaryButton(
-                        text = "Buscar",
-                        onClick = onOpenLocalJoin,
-                        icon = Icons.Rounded.Search,
-                        modifier = Modifier.weight(0.8f),
-                    )
-                    SecondaryButton(
-                        text = "Criar canal",
-                        onClick = { onCreateRoom(Mode.INTERNET) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrimaryButton(
-                        text = if (complete) "Entrar no canal" else "Entrar",
-                        onClick = onEnterInternet,
-                        enabled = complete,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Mode.AUTO -> {
-                    SecondaryButton(
-                        text = "Buscar",
-                        onClick = onOpenLocalJoin,
-                        icon = Icons.Rounded.Search,
-                        modifier = Modifier.weight(0.8f),
-                    )
-                    SecondaryButton(
-                        text = "Criar canal",
-                        onClick = { onCreateRoom(Mode.AUTO) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrimaryButton(
-                        text = if (complete) "Entrar no canal" else "Entrar",
-                        onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
-                        enabled = !partial,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Mode.WIFI -> {
-                    SecondaryButton("Buscar canais", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
-                    PrimaryButton("Abrir canal", onOpenWifiHost, modifier = Modifier.weight(1f))
-                }
-                Mode.BLUETOOTH -> {
-                    SecondaryButton("Buscar canais", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
-                    PrimaryButton("Abrir canal", onOpenBluetoothHost, modifier = Modifier.weight(1f))
-                }
-            }
-        }
+    BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
+        PrimaryButton(
+            text = "Menu",
+            icon = Icons.Rounded.Menu,
+            onClick = { showHub = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
     }
-    if (hasActive && addingRoom) {
+    if (addingRoom) {
         AddChannelSheet(
             state = state,
             mode = effectiveMode,
@@ -433,6 +372,42 @@ fun HomeScreen(
             onOpenWifiJoin = onOpenWifiJoin,
             onOpenBluetoothHost = onOpenBluetoothHost,
             onOpenBluetoothJoin = onOpenBluetoothJoin,
+        )
+    }
+    if (showHub) {
+        HomeHubSheet(
+            hasActive = hasActive,
+            mode = effectiveMode,
+            roomInput = state.roomInput,
+            onDismiss = { showHub = false },
+            onSearchLocal = {
+                showHub = false
+                onOpenLocalJoin()
+            },
+            onCreate = {
+                showHub = false
+                when (effectiveMode) {
+                    Mode.WIFI -> onOpenWifiHost()
+                    Mode.BLUETOOTH -> onOpenBluetoothHost()
+                    else -> onCreateRoom(effectiveMode)
+                }
+            },
+            onEnter = {
+                showHub = false
+                addingRoom = true
+            },
+            onContacts = {
+                showHub = false
+                onOpenContacts()
+            },
+            onSettings = {
+                showHub = false
+                onOpenSettings()
+            },
+            onShare = {
+                showHub = false
+                shareRadinhoToWhatsApp(context)
+            },
         )
     }
     confirmEndKey?.let { key ->
@@ -460,92 +435,149 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeBottomBar(
-    onOpenContacts: () -> Unit,
-    onOpenSettings: () -> Unit,
+private fun HomeHubSheet(
+    hasActive: Boolean,
+    mode: Mode,
+    roomInput: String,
+    onDismiss: () -> Unit,
+    onSearchLocal: () -> Unit,
+    onCreate: () -> Unit,
+    onEnter: () -> Unit,
+    onContacts: () -> Unit,
+    onSettings: () -> Unit,
     onShare: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(Surface2, Surface1)))
-            .border(1.dp, OutlineDark.copy(alpha = 0.9f), shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val modeLabel = when (mode) {
+        Mode.INTERNET -> "Internet"
+        Mode.AUTO -> "Automático"
+        Mode.WIFI -> "Wi-Fi local"
+        Mode.BLUETOOTH -> "Bluetooth"
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Surface1,
+        contentColor = Cream,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = OutlineDark) },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HomeShortcutButton(
-                text = "Contatos",
-                icon = Icons.Rounded.People,
-                onClick = onOpenContacts,
-                modifier = Modifier.weight(1f),
+            Text(
+                text = "Menu",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
+                color = Cream,
+                fontWeight = FontWeight.Bold,
             )
-            HomeShortcutButton(
-                text = "Configurações",
+            Spacer(Modifier.height(2.dp))
+            HubActionRow(
+                icon = Icons.Rounded.Search,
+                title = "Buscar canais locais",
+                subtitle = "Wi-Fi e Bluetooth por perto",
+                tint = Mint,
+                onClick = onSearchLocal,
+            )
+            HubActionRow(
+                icon = Icons.Rounded.Add,
+                title = "Criar canal",
+                subtitle = "Abrir um canal no modo $modeLabel",
+                tint = Orange,
+                onClick = onCreate,
+            )
+            HubActionRow(
+                icon = Icons.Rounded.Login,
+                title = if (roomInput.length == 6) "Entrar no canal $roomInput" else "Entrar em canal",
+                subtitle = if (hasActive) "Digitar código ou colar para entrar em outro canal" else "Digitar o código de 6 dígitos ou colar",
+                tint = Orange,
+                onClick = onEnter,
+            )
+            Spacer(Modifier.height(4.dp))
+            HubActionRow(
+                icon = Icons.Rounded.People,
+                title = "Contatos",
+                subtitle = "Pessoas já vistas nos canais",
+                tint = Cream,
+                onClick = onContacts,
+            )
+            HubActionRow(
                 icon = Icons.Rounded.Settings,
-                onClick = onOpenSettings,
-                modifier = Modifier.weight(1f),
+                title = "Configurações",
+                subtitle = "Nome, sons e atualização",
+                tint = Cream,
+                onClick = onSettings,
+            )
+            HubActionRow(
+                icon = Icons.Rounded.Share,
+                title = "Indicar para um amigo",
+                subtitle = "Enviar pelo WhatsApp com o link",
+                tint = Cream,
+                onClick = onShare,
             )
         }
-        HomeShortcutButton(
-            text = "Indicar para um amigo",
-            icon = Icons.Rounded.Share,
-            onClick = onShare,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
 @Composable
-private fun HomeShortcutButton(
-    text: String,
+private fun HubActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    tint: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = modifier
-            .heightIn(min = 56.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Surface2, Surface1)))
-            .border(1.dp, OutlineDark, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = text },
-        contentAlignment = Alignment.Center,
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = Surface2,
+        border = BorderStroke(1.dp, OutlineDark),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(Surface1, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Cream,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Icon(
-                imageVector = icon,
+                imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = Orange,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 16.sp),
-                color = Cream,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                tint = CreamMuted,
             )
         }
     }
