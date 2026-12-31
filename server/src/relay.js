@@ -5,10 +5,11 @@
 import http from 'node:http';
 import { STATUS_CODES } from 'node:http';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.3';
+export const VERSION = '1.2.4';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -69,9 +70,60 @@ const ROOT_DOC = Object.freeze({
   protocol: 'radinho-v1',
   endpoints: Object.freeze({
     health: 'GET /health',
+    download: 'GET /baixar',
+    icon: 'GET /radinho-icon.png',
     websocket: 'WS /ws',
   }),
 });
+
+const PUBLIC_BASE_URL = 'https://radinho.168.138.247.146.sslip.io';
+const APK_LATEST_URL =
+  'https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk';
+const RADINHO_ICON_PNG = readFileSync(new URL('./assets/radinho-icon.png', import.meta.url));
+
+function downloadPageHtml(baseUrl) {
+  const base = baseUrl.replace(/\/$/, '');
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radinho — rádio PTT ao vivo</title>
+<meta name="description" content="Baixe o Radinho e fale comigo ao vivo.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Radinho">
+<meta property="og:title" content="Radinho — rádio PTT ao vivo">
+<meta property="og:description" content="Baixe o Radinho e fale comigo ao vivo.">
+<meta property="og:url" content="${base}/baixar">
+<meta property="og:image" content="${base}/radinho-icon.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="256">
+<meta property="og:image:height" content="256">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Radinho — rádio PTT ao vivo">
+<meta name="twitter:description" content="Baixe o Radinho e fale comigo ao vivo.">
+<meta name="twitter:image" content="${base}/radinho-icon.png">
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#07090E;color:#F5F6FB;font-family:system-ui,sans-serif;padding:24px;box-sizing:border-box}
+.card{max-width:360px;width:100%;text-align:center}
+.icon{width:96px;height:96px;border-radius:24px;display:block;margin:0 auto 16px}
+h1{margin:0 0 8px;font-size:28px}
+p{margin:0 0 22px;color:#9AA1B2;line-height:1.45}
+a.btn{display:inline-block;background:#FF790D;color:#1B0E04;font-weight:700;text-decoration:none;padding:14px 24px;border-radius:16px}
+small{display:block;margin-top:16px;color:#9AA1B2}
+</style>
+</head>
+<body>
+<div class="card">
+<img class="icon" src="${base}/radinho-icon.png" alt="Ícone do Radinho" width="96" height="96">
+<h1>Radinho</h1>
+<p>Baixe o Radinho e fale comigo ao vivo.</p>
+<a class="btn" href="${APK_LATEST_URL}">Baixar APK</a>
+<small>Última versão · Android</small>
+</div>
+</body>
+</html>`;
+}
 
 const BUSY_FRAME = JSON.stringify({ t: 'busy', v: 1 });
 
@@ -114,6 +166,7 @@ export function createRelayServer(options = {}) {
   const audioBackpressureBytes =
     options.audioBackpressureBytes ?? DEFAULT_AUDIO_BACKPRESSURE_BYTES;
   const logger = options.logger === undefined ? defaultLogger : options.logger;
+  const publicBaseUrl = options.publicBaseUrl ?? process.env.RADINHO_PUBLIC_URL ?? PUBLIC_BASE_URL;
 
   for (const [name, value] of Object.entries({
     helloTimeoutMs,
@@ -241,7 +294,7 @@ export function createRelayServer(options = {}) {
 
   function handleHttp(req, res) {
     const pathname = pathnameOf(req.url);
-    const known = pathname === '/' || pathname === '/health';
+    const known = pathname === '/' || pathname === '/health' || pathname === '/baixar' || pathname === '/radinho-icon.png';
     if (!known) {
       sendJson(res, 404, { t: 'error', code: 'not_found', message: 'Rota não encontrada' });
       return;
@@ -263,6 +316,27 @@ export function createRelayServer(options = {}) {
         rooms: rooms.size,
         clients: countOpenClients(),
       });
+      return;
+    }
+    if (pathname === '/baixar') {
+      const html = downloadPageHtml(publicBaseUrl);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': Buffer.byteLength(html),
+      });
+      res.end(req.method === 'HEAD' ? undefined : html);
+      return;
+    }
+    if (pathname === '/radinho-icon.png') {
+      res.writeHead(200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': RADINHO_ICON_PNG.length,
+      });
+      res.end(req.method === 'HEAD' ? undefined : RADINHO_ICON_PNG);
       return;
     }
     sendJson(res, 200, ROOT_DOC);

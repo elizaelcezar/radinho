@@ -344,7 +344,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.3');
+  assert.equal(pkg.version, '1.2.4');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -372,7 +372,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.3',
+    version: '1.2.4',
     rooms: 0,
     clients: 0,
   });
@@ -381,7 +381,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.3');
+  assert.equal(root.json.version, '1.2.4');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -525,7 +525,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.3',
+    version: '1.2.4',
     rooms: 1,
     clients: 1,
   });
@@ -1996,4 +1996,25 @@ test('lotação: logs room_occupancy e room_full pseudônimos com limite configu
   assert.equal(typeof full.roomRef, 'string');
   const raw = JSON.stringify(lines);
   assert.equal(raw.includes('323232') || raw.includes('Ana') || raw.includes('Bia'), false);
+});
+
+
+test('página pública /baixar e ícone com Open Graph para preview no WhatsApp', async (t) => {
+  const ctx = await startRelay(t, { publicBaseUrl: 'https://radinho.example' });
+  const page = await fetch(`${ctx.base}/baixar`);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8');
+  const html = await page.text();
+  assert.ok(html.includes('property="og:title"'));
+  assert.ok(html.includes('property="og:description"'));
+  assert.ok(html.includes('property="og:image" content="https://radinho.example/radinho-icon.png"'));
+  assert.ok(html.includes('name="twitter:card" content="summary"'));
+  assert.ok(html.includes('Radinho-latest.apk'));
+  const icon = await fetch(`${ctx.base}/radinho-icon.png`);
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  const bytes = Buffer.from(await icon.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const root = await httpGet(ctx.base, '/');
+  assert.equal(root.json.endpoints.download, 'GET /baixar');
 });
