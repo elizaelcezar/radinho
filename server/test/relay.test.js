@@ -346,7 +346,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.5');
+  assert.equal(pkg.version, '1.2.6');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -374,7 +374,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.5',
+    version: '1.2.6',
     rooms: 0,
     clients: 0,
   });
@@ -383,7 +383,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.5');
+  assert.equal(root.json.version, '1.2.6');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -527,7 +527,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.5',
+    version: '1.2.6',
     rooms: 1,
     clients: 1,
   });

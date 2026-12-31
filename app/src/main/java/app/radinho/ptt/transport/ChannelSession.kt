@@ -215,7 +215,7 @@ class ChannelSession(
                 transmitting = true,
                 notice = null,
                 lastSpeakerName = currentName,
-                lastSpokeAt = clock(),
+                lastSpokeAt = System.currentTimeMillis(),
             )
         }
         if (!capture!!.start()) {
@@ -556,7 +556,7 @@ class ChannelSession(
                     remoteSpeakerId = senderId,
                     transmitting = false,
                     lastSpeakerName = senderName,
-                    lastSpokeAt = nowMs,
+                    lastSpokeAt = System.currentTimeMillis(),
                 )
             }
         } else {

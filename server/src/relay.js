@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.5';
+export const VERSION = '1.2.6';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -77,6 +77,16 @@ const ROOT_DOC = Object.freeze({
 });
 
 const PUBLIC_BASE_URL = 'https://radinho.168.138.247.146.sslip.io';
+
+/** Timestamp ISO no fuso de São Paulo/BR (-03:00), usado nos logs técnicos. */
+function saoPauloIso(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(date).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}-03:00`;
+}
 const APK_LATEST_URL =
   'https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk';
 const RADINHO_ICON_PNG = readFileSync(new URL('./assets/radinho-icon.png', import.meta.url));
@@ -1071,7 +1081,7 @@ export function createRelayServer(options = {}) {
         direct,
         startedPerf: now,
         lastAt: now,
-        startedAtIso: new Date().toISOString(),
+        startedAtIso: saoPauloIso(),
         frames: 0,
         lastSeq: null,
         lostFrames: 0,

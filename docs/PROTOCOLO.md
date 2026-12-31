@@ -191,7 +191,7 @@ Regras idênticas de sala e de fluxo:
 ## 5. Servidor Internet — HTTP
 
 - `GET /health` → `200 application/json`:
-  `{"ok":true,"service":"radinho-relay","version":"1.2.5","rooms":0,"clients":0}`
+  `{"ok":true,"service":"radinho-relay","version":"1.2.6","rooms":0,"clients":0}`
 - `GET /` → `200 application/json` com nome, versão e endpoints (sem HTML).
 - WebSocket em `/ws`; qualquer outro caminho → `404` JSON; upgrade com
   `Origin` → `403` JSON (`forbidden_origin`).

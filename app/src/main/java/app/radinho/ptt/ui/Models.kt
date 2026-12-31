@@ -166,9 +166,11 @@ data class UiState(
 )
 
 
-/** Horário local curto (HH:mm) do último turno de fala. */
+/** Horário curto (HH:mm) de São Paulo/BR do último turno de fala. */
 fun formatSpokeTime(epochMs: Long): String =
-    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(epochMs))
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("pt-BR")).apply {
+        timeZone = java.util.TimeZone.getTimeZone("America/Sao_Paulo")
+    }.format(java.util.Date(epochMs))
 
 /** Texto pronto do último a falar, ex. "Elizael às 14:32". */
 val ChannelUiState.lastSpokeText: String?

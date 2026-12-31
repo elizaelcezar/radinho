@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.22/Radinho-1.4.22.apk> (fixo) |
-| SHA-256 do APK | `81ac24f80373addda5ef078cb6f3d2a1fa93e60736dccdd19767754a6dfc306c` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.23/Radinho-1.4.23.apk> (fixo) |
+| SHA-256 do APK | `72fe589c9524a219cf2c021d30283bf5aba5e2030605b699157d946b7398e8e2` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -330,6 +330,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   mesma `ownerKey` sem duplicar; health OK.
 - App: envia `leave` ao sair, respeita `online:false`/`removed`, serviço
   `START_STICKY` com ping silencioso de 45 s e wake lock renovado.
+
+## 4.26 Publicação 1.4.23 / relay 1.2.6 (horário São Paulo)
+
+- APK `1.4.23` (`versionCode 28`) assinado v2 (`CN=Radinho`), 11934263 bytes,
+  SHA-256 `72fe589c9524a219cf2c021d30283bf5aba5e2030605b699157d946b7398e8e2`, release `v1.4.23` com assets `Radinho-1.4.23.apk` e
+  `Radinho-latest.apk`.
+- “Último a falar” usa epoch real e formata em `America/Sao_Paulo`; relay 1.2.6
+  loga `startedAt` em ISO `-03:00`; deploy Dokploy.
 
 ## 5. Segurança e operação
 
