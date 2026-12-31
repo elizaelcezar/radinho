@@ -43,10 +43,10 @@ Verificação rápida com o servidor rodando:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
-# {"ok":true,"service":"radinho-relay","version":"1.2.1","rooms":0,"clients":0}
+# {"ok":true,"service":"radinho-relay","version":"1.2.2","rooms":0,"clients":0}
 
 curl -i http://127.0.0.1:8080/
-# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.1","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
+# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.2","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
 ```
 
 Exemplo mínimo de cliente local (salve como `cliente.mjs` dentro de `server/`
@@ -106,7 +106,7 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 
 | Rota | Método | Resposta |
 | --- | --- | --- |
-| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.1","rooms":<n>,"clients":<n>}` |
+| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.2","rooms":<n>,"clients":<n>}` |
 | `/` | `GET` (ou `HEAD`) | `200` com nome, versão, protocolo e endpoints. |
 | qualquer outra rota | — | `404` JSON `{"t":"error","code":"not_found",...}`. |
 | `/` ou `/health` com outro método | — | `405` JSON `{"t":"error","code":"method_not_allowed",...}`. |
@@ -260,7 +260,7 @@ cliente / UTF-8 inválido pela `ws`).
   retransmitido **na mesma chamada do evento de mensagem**, sem timers, lotes,
   filas, pré-buffer ou noção de "fala completa". O primeiro quadro chega ao
   receptor enquanto o transmissor ainda está falando.
-- **Trabalho mínimo por quadro**: sem decodificar áudio, sem logar, sem
+- **Trabalho mínimo por quadro**: sem decodificar áudio, sem logar conteúdo, sem
   contadores por destinatário; apenas uma cópia de 325 bytes para sobrescrever
   `senderId` (não mutamos o buffer de entrada) e um `ws.send` por destinatário.
 - **TCP_NODELAY**: `socket.setNoDelay(true)` em todo socket TCP aceito pelo
@@ -350,6 +350,13 @@ servidor apenas escuta HTTP/WS na porta interna 8080.
 - **Instância única**: as salas vivem na memória deste processo. Não há
   coordenação entre réplicas; escalar horizontalmente sem afinidade quebraria
   o relay (mantenha 1 réplica ou use roteamento por sala no futuro).
+- **Logs técnicos de turno de fala (`audio_turn`)**: a cada turno encerrado o
+  relay emite uma linha JSON com `roomRef`/`speakerRef` pseudônimos (hash),
+  `kind` (broadcast/direct), `startedAt`, `durationMs`, `frames`,
+  `expectedFrames`, `coverage`, `lostFrames`, `seqGapEvents`, `outOfOrder`,
+  `duplicates`, `maxGapMs`, `avgGapMs` e `cutSuspected`. Serve para avaliar
+  cortes/lacunas sem gravar, armazenar ou registrar o áudio, nomes ou códigos
+  de sala — leia pelo log do container no Dokploy.
 - **Logs mínimos**: apenas eventos agregados/técnicos em JSON
   (`listening` com a porta, `stats` periódico quando há mudança, `shutdown`
   com totais, e erros com nome/código). Não são registrados nomes, códigos de

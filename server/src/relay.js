@@ -4,10 +4,11 @@
 
 import http from 'node:http';
 import { STATUS_CODES } from 'node:http';
+import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -29,6 +30,11 @@ const MAX_PAYLOAD_BYTES = 4096;
 const AUDIO_PACKET_BYTES = 325;
 const AUDIO_TYPE_BYTE = 0x01;
 const AUDIO_DIRECT_TYPE_BYTE = 0x03;
+// Janela de silêncio que encerra um turno de fala no log técnico (sem áudio).
+const AUDIO_TURN_GAP_MS = 600;
+// Limiares para sinalizar possível corte na fala no log técnico.
+const AUDIO_CUT_MAX_GAP_MS = 220;
+const AUDIO_CUT_MIN_COVERAGE = 0.85;
 const MAX_NAME_LENGTH = 24;
 const DEFAULT_NAME = 'Convidado';
 const ROOM_RE = /^[0-9]{6}$/;
@@ -133,7 +139,7 @@ export function createRelayServer(options = {}) {
     throw new TypeError('audioBackpressureBytes deve ser um número >= 0');
   }
 
-  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null, ownerId: number|null, ownerKey: string|null, blockedIds: Set<number>, blockedNames: Set<string>, deleted: boolean}>} */
+  /** @type {Map<string, {code: string, clients: Map<WebSocket, object>, floor: {senderId: number, lastAt: number}|null, ownerId: number|null, ownerKey: string|null, blockedIds: Set<number>, blockedNames: Set<string>, deleted: boolean, audioTurns: Map<number, object>}>} */
   const rooms = new Map();
   /** Chave do proprietário por código de sala; preserva o dono mesmo se ele sair e voltar. */
   const ownerTombstones = new Map();
@@ -699,6 +705,7 @@ export function createRelayServer(options = {}) {
 
   function deleteRoom(room) {
     if (room.deleted) return;
+    flushRoomAudioTurns(room);
     room.deleted = true;
     ownerTombstones.delete(room.code);
     rooms.delete(room.code);
@@ -793,6 +800,7 @@ export function createRelayServer(options = {}) {
         blockedIds: new Set(),
         blockedNames: new Set(),
         deleted: false,
+        audioTurns: new Map(),
       };
       rooms.set(roomCode, room);
     }
@@ -851,6 +859,101 @@ export function createRelayServer(options = {}) {
     }
   }
 
+  function logRef(value) {
+    return createHash('sha256').update(String(value)).digest('hex').slice(0, 10);
+  }
+
+  function closeAudioTurn(room, speakerId, endPerf = null) {
+    const turn = room.audioTurns.get(speakerId);
+    if (!turn) return;
+    room.audioTurns.delete(speakerId);
+    const end = endPerf ?? turn.lastAt;
+    const durationMs = Math.max(0, end - turn.startedPerf);
+    const expectedFrames = Math.max(1, Math.round(durationMs / 20));
+    const coverage = turn.frames / expectedFrames;
+    const avgGapMs = turn.gapCount > 0 ? turn.gapMsSum / turn.gapCount : 0;
+    const cutSuspected =
+      turn.lostFrames >= 2 ||
+      turn.maxGapMs > AUDIO_CUT_MAX_GAP_MS ||
+      (durationMs >= 200 && coverage < AUDIO_CUT_MIN_COVERAGE);
+    // Log técnico do turno: nunca inclui amostras/áudio, só metadados para avaliar cortes.
+    emit('info', {
+      event: 'audio_turn',
+      // Referências pseudônimas: nunca registra nome da pessoa nem código da sala.
+      roomRef: logRef(room.code),
+      speakerRef: logRef(`${room.code}|${speakerId}|${turn.name}`),
+      kind: turn.direct ? 'direct' : 'broadcast',
+      startedAt: turn.startedAtIso,
+      durationMs: Math.round(durationMs),
+      frames: turn.frames,
+      expectedFrames,
+      coverage: Number(coverage.toFixed(2)),
+      lostFrames: turn.lostFrames,
+      seqGapEvents: turn.seqGapEvents,
+      outOfOrder: turn.outOfOrder,
+      duplicates: turn.duplicates,
+      maxGapMs: Math.round(turn.maxGapMs),
+      avgGapMs: Number(avgGapMs.toFixed(1)),
+      cutSuspected,
+    });
+  }
+
+  function flushStaleAudioTurns(room, now) {
+    for (const [speakerId, turn] of room.audioTurns) {
+      if (now - turn.lastAt > AUDIO_TURN_GAP_MS) closeAudioTurn(room, speakerId, turn.lastAt);
+    }
+  }
+
+  function recordAudioFrame(room, conn, data, now, direct) {
+    // Fecha turnos antigos antes de contabilizar o quadro atual.
+    flushStaleAudioTurns(room, now);
+    let turn = room.audioTurns.get(conn.id);
+    if (!turn) {
+      turn = {
+        name: conn.name,
+        direct,
+        startedPerf: now,
+        lastAt: now,
+        startedAtIso: new Date().toISOString(),
+        frames: 0,
+        lastSeq: null,
+        lostFrames: 0,
+        seqGapEvents: 0,
+        outOfOrder: 0,
+        duplicates: 0,
+        maxGapMs: 0,
+        gapMsSum: 0,
+        gapCount: 0,
+      };
+      room.audioTurns.set(conn.id, turn);
+    }
+    turn.name = conn.name;
+    turn.direct = direct;
+    const seq = data.readUInt16BE(3);
+    if (turn.lastSeq !== null) {
+      const delta = (seq - turn.lastSeq + 65536) % 65536;
+      if (delta === 0) {
+        turn.duplicates += 1;
+      } else if (delta >= 32768) {
+        turn.outOfOrder += 1;
+      } else if (delta > 1) {
+        turn.lostFrames += delta - 1;
+        turn.seqGapEvents += 1;
+      }
+      const gapMs = now - turn.lastAt;
+      if (gapMs > turn.maxGapMs) turn.maxGapMs = gapMs;
+      turn.gapMsSum += gapMs;
+      turn.gapCount += 1;
+    }
+    turn.frames += 1;
+    turn.lastSeq = seq;
+    turn.lastAt = now;
+  }
+
+  function flushRoomAudioTurns(room) {
+    for (const speakerId of [...room.audioTurns.keys()]) closeAudioTurn(room, speakerId);
+  }
+
   function handleAudio(conn, data, now) {
     if (!conn.joined) {
       fail(conn, 'bad_hello', 'Envie hello antes de qualquer áudio');
@@ -903,8 +1006,9 @@ export function createRelayServer(options = {}) {
       return;
     }
 
-    // Sobrescreve o senderId com o id autenticado desta conexão. Uma cópia de
-    // 325 B por quadro aceito; sem decodificar, sem logar, sem timers/filas.
+    recordAudioFrame(room, conn, data, now, direct);
+    // Sobrescreve o senderId com o id autenticado desta conexão. Cópia de 325 B
+    // por quadro aceito; sem decodificar áudio e sem armazenar conteúdo.
     const packet = Buffer.allocUnsafe(AUDIO_PACKET_BYTES);
     data.copy(packet);
     packet.writeUInt16BE(conn.id, 1);
@@ -951,9 +1055,11 @@ export function createRelayServer(options = {}) {
     conn.joined = false;
     conn.room = null;
     conn.dmTarget = null;
+    closeAudioTurn(room, conn.id);
     room.clients.delete(conn.ws);
     if (room.deleted) return;
     if (room.clients.size === 0) {
+      flushRoomAudioTurns(room);
       rememberOwner(room);
       rooms.delete(room.code);
       return;
@@ -1001,6 +1107,8 @@ export function createRelayServer(options = {}) {
   }
 
   function statsTick() {
+    const nowPerf = performance.now();
+    for (const room of rooms.values()) flushStaleAudioTurns(room, nowPerf);
     const s = stats();
     const fingerprint = Object.values(s).join('/');
     if (fingerprint === lastStatsFingerprint) return;

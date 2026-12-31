@@ -261,6 +261,16 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   continua dono.
 - Relay 1.2.1 com 44/44 testes; healthcheck `version: 1.2.1`; redeploy no Dokploy.
 
+## 4.19 Relay 1.2.2 (log técnico automático dos turnos de fala)
+
+- `audio_turn` em JSON no log do container (Dokploy): `roomRef`/`speakerRef`
+  pseudônimos (hash), `startedAt`, `durationMs`, `frames`, `expectedFrames`,
+  `coverage`, `lostFrames`, `seqGapEvents`, `outOfOrder`, `duplicates`,
+  `maxGapMs`, `avgGapMs`, `cutSuspected` (lacuna de sequência >= 2 quadros,
+  pausa > 220 ms ou cobertura < 85%).
+- Sem gravação/armazenamento de áudio, sem nomes, salas ou IPs no log.
+- 45/45 testes; healthcheck `version: 1.2.2`; redeploy no Dokploy.
+
 ## 5. Segurança e operação
 
 - Relay sem gravação, sem banco e sem logs de PII; salas em memória (instância

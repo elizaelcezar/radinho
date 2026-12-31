@@ -344,7 +344,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.1');
+  assert.equal(pkg.version, '1.2.2');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -372,7 +372,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.1',
+    version: '1.2.2',
     rooms: 0,
     clients: 0,
   });
@@ -381,7 +381,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.1');
+  assert.equal(root.json.version, '1.2.2');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -525,7 +525,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.1',
+    version: '1.2.2',
     rooms: 1,
     clients: 1,
   });
@@ -1920,4 +1920,48 @@ test('canal 654321: Elizael recupera a propriedade mesmo se outro participante e
   await a2.waitJson((m) => m.t === 'welcome');
   const pa2 = await waitPresence(a2, [{ id: 2, name: 'Outro' }, { id: 3, name: 'Elizael' }], 1);
   assert.equal(pa2.owner, 3);
+});
+
+
+test('log técnico de turno de fala: detecta lacunas de sequência sem registrar áudio', async (t) => {
+  const lines = [];
+  const logger = {
+    info: (line) => lines.push(JSON.parse(line)),
+    warn: (line) => lines.push(JSON.parse(line)),
+    error: (line) => lines.push(JSON.parse(line)),
+  };
+  const ctx = await startRelay(t, { logger });
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  await helloOk(a, '515151', 1, 'Ana');
+  await helloOk(b, '515151', 2, 'Bia');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Bia' }], 1);
+
+  await a.sendBinary(makeAudioPacket({ senderId: 1, seq: 0 }));
+  await a.sendBinary(makeAudioPacket({ senderId: 1, seq: 1 }));
+  await a.sendBinary(makeAudioPacket({ senderId: 1, seq: 2 }));
+  await delay(30);
+  // Pula seq 3 e 4: duas perdas no mesmo salto.
+  await a.sendBinary(makeAudioPacket({ senderId: 1, seq: 5 }));
+  await delay(30);
+  await a.close();
+
+  let turn = null;
+  for (let i = 0; i < 50 && !turn; i += 1) {
+    turn = lines.find((l) => l.event === 'audio_turn');
+    if (!turn) await delay(20);
+  }
+  assert.ok(turn, 'audio_turn deveria ter sido registrado');
+  assert.equal(typeof turn.roomRef, 'string');
+  assert.equal(typeof turn.speakerRef, 'string');
+  assert.equal(turn.kind, 'broadcast');
+  assert.equal(turn.frames, 4);
+  assert.equal(turn.lostFrames, 2);
+  assert.equal(turn.seqGapEvents, 1);
+  assert.equal(turn.cutSuspected, true);
+  assert.equal(typeof turn.durationMs, 'number');
+  assert.equal(typeof turn.maxGapMs, 'number');
+  assert.equal('audio' in turn || 'samples' in turn || 'payload' in turn, false);
+  const raw = JSON.stringify(turn);
+  assert.equal(raw.includes('515151') || raw.includes('Ana'), false);
 });
