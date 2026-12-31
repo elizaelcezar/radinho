@@ -24,8 +24,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,14 +50,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +85,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -93,7 +101,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.radinho.ptt.service.ChannelUiPolicy
-import app.radinho.ptt.ui.components.BottomActionBar
 import app.radinho.ptt.ui.components.IconActionButton
 import app.radinho.ptt.ui.components.PanelCard
 import app.radinho.ptt.ui.components.PrimaryButton
@@ -130,6 +137,7 @@ fun HomeScreen(
     onOpenWifiJoin: () -> Unit,
     onOpenBluetoothHost: () -> Unit,
     onOpenBluetoothJoin: () -> Unit,
+    onOpenLocalJoin: () -> Unit,
     onOpenChannel: (String) -> Unit,
     onEndChannel: (String) -> Unit,
     onEnterAuto: (String?) -> Unit,
@@ -137,13 +145,13 @@ fun HomeScreen(
     onDownloadUpdate: () -> Unit,
     onToggleRoomMuted: (String, Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
     var addingRoom by remember { mutableStateOf(false) }
     var confirmEndKey by remember { mutableStateOf<String?>(null) }
     val hasActive = state.channels.isNotEmpty()
     LaunchedEffect(hasActive) { if (!hasActive) addingRoom = false }
     val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
-    val focusedActive = state.channels.firstOrNull { it.key == state.channel?.key } ?: state.channels.lastOrNull()
     val complete = state.roomInput.length == 6
     val partial = state.roomInput.isNotEmpty() && !complete
     Box(
@@ -211,25 +219,17 @@ fun HomeScreen(
                     color = Cream,
                 )
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            HomeShortcutButton(
-                text = "Contatos",
-                icon = Icons.Rounded.People,
-                onClick = onOpenContacts,
-                modifier = Modifier.weight(1f),
-            )
-            HomeShortcutButton(
-                text = "Configurações",
-                icon = Icons.Rounded.Settings,
-                onClick = onOpenSettings,
-                modifier = Modifier.weight(1f),
+            IconActionButton(
+                icon = Icons.Rounded.Share,
+                contentDescription = "Compartilhar Radinho",
+                onClick = { shareRadinhoToWhatsApp(context) },
+                modifier = Modifier.align(Alignment.TopEnd),
+                background = Surface2,
+                tint = Orange,
+                size = 42.dp,
             )
         }
+        Spacer(Modifier.height(4.dp))
 
         if (update.latest != null || update.downloading || update.error != null) {
             Spacer(Modifier.height(10.dp))
@@ -349,38 +349,15 @@ fun HomeScreen(
                 Spacer(Modifier.height(10.dp))
             }
 
-            if (addingRoom) {
-                Spacer(Modifier.height(12.dp))
-                PanelCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (effectiveMode == Mode.INTERNET || effectiveMode == Mode.AUTO) {
-                            RoomPicker(
-                                state = state,
-                                optional = effectiveMode == Mode.AUTO,
-                                onRoomChange = onRoomChange,
-                                onSelectRoom = onSelectRoom,
-                                onDone = {
-                                    if (complete) {
-                                        if (effectiveMode == Mode.INTERNET) onEnterInternet()
-                                        else onEnterAuto(state.roomInput)
-                                    }
-                                },
-                            )
-                        } else {
-                            Text(
-                                text = if (effectiveMode == Mode.WIFI) "Mesma rede ou hotspot" else "Celulares pareados",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = CreamMuted,
-                            )
-                        }
-                    }
-                }
-            }
         }
-        Spacer(Modifier.height(108.dp))
+        Spacer(Modifier.height(172.dp))
     }
-    BottomActionBar(modifier = Modifier.align(Alignment.BottomCenter)) {
-        if (hasActive && !addingRoom && focusedActive != null) {
+    HomeBottomBar(
+        modifier = Modifier.align(Alignment.BottomCenter),
+        onOpenContacts = onOpenContacts,
+        onOpenSettings = onOpenSettings,
+    ) {
+        if (hasActive) {
             PrimaryButton(
                 text = "Criar ou entrar em outro canal",
                 onClick = {
@@ -390,49 +367,11 @@ fun HomeScreen(
                 icon = Icons.Rounded.Add,
                 modifier = Modifier.weight(1f),
             )
-        } else if (hasActive && addingRoom) {
-            SecondaryButton(
-                text = "Cancelar",
-                onClick = {
-                    addingRoom = false
-                    onRoomChange("")
-                },
-                modifier = Modifier.weight(1f),
-            )
-            if (effectiveMode == Mode.INTERNET || effectiveMode == Mode.AUTO) {
-                SecondaryButton(
-                    text = if (state.savedRooms.isEmpty()) "Criar" else "Criar outra",
-                    onClick = { onCreateRoom(effectiveMode) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            when (effectiveMode) {
-                Mode.INTERNET -> PrimaryButton(
-                    text = "Entrar",
-                    onClick = onEnterInternet,
-                    enabled = complete,
-                    modifier = Modifier.weight(1.2f),
-                )
-                Mode.AUTO -> PrimaryButton(
-                    text = "Entrar",
-                    onClick = { onEnterAuto(state.roomInput.takeIf { complete }) },
-                    enabled = !partial,
-                    modifier = Modifier.weight(1.2f),
-                )
-                Mode.WIFI -> {
-                    SecondaryButton("Buscar canais", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
-                    PrimaryButton("Abrir", onOpenWifiHost, modifier = Modifier.weight(1f))
-                }
-                Mode.BLUETOOTH -> {
-                    SecondaryButton("Buscar canais", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
-                    PrimaryButton("Abrir", onOpenBluetoothHost, modifier = Modifier.weight(1f))
-                }
-            }
         } else {
             when (effectiveMode) {
                 Mode.INTERNET -> {
                     SecondaryButton(
-                        text = if (state.savedRooms.isEmpty()) "Criar canal" else "Criar outra",
+                        text = "Criar canal",
                         onClick = { onCreateRoom(Mode.INTERNET) },
                         modifier = Modifier.weight(1f),
                     )
@@ -445,7 +384,7 @@ fun HomeScreen(
                 }
                 Mode.AUTO -> {
                     SecondaryButton(
-                        text = if (state.savedRooms.isEmpty()) "Criar canal" else "Criar outra",
+                        text = "Criar canal",
                         onClick = { onCreateRoom(Mode.AUTO) },
                         modifier = Modifier.weight(1f),
                     )
@@ -467,6 +406,30 @@ fun HomeScreen(
             }
         }
     }
+    }
+    if (hasActive && addingRoom) {
+        AddChannelSheet(
+            state = state,
+            mode = effectiveMode,
+            onDismiss = {
+                addingRoom = false
+                onRoomChange("")
+            },
+            onRoomChange = onRoomChange,
+            onSelectRoom = onSelectRoom,
+            onCreateRoom = onCreateRoom,
+            onEnterInternet = onEnterInternet,
+            onEnterAuto = onEnterAuto,
+            onOpenWifiHost = onOpenWifiHost,
+            onOpenWifiJoin = onOpenWifiJoin,
+            onOpenBluetoothHost = onOpenBluetoothHost,
+            onOpenBluetoothJoin = onOpenBluetoothJoin,
+            onOpenLocalJoin = {
+                addingRoom = false
+                onRoomChange("")
+                onOpenLocalJoin()
+            },
+        )
     }
     confirmEndKey?.let { key ->
         AlertDialog(
@@ -490,6 +453,49 @@ fun HomeScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun HomeBottomBar(
+    onOpenContacts: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Surface2, Surface1)))
+            .border(1.dp, OutlineDark.copy(alpha = 0.9f), shape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            HomeShortcutButton(
+                text = "Contatos",
+                icon = Icons.Rounded.People,
+                onClick = onOpenContacts,
+                modifier = Modifier.weight(1f),
+            )
+            HomeShortcutButton(
+                text = "Configurações",
+                icon = Icons.Rounded.Settings,
+                onClick = onOpenSettings,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -743,12 +749,31 @@ private fun ActiveRoomCard(
                         )
                     }
                 }
+                Spacer(Modifier.width(4.dp))
                 IconActionButton(
                     icon = if (channel.muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                     contentDescription = if (channel.muted) "Reativar som do canal" else "Silenciar canal temporariamente",
                     onClick = onToggleMute,
                     background = if (channel.muted) OrangeSoft else Surface2,
                     tint = if (channel.muted) Orange else CreamMuted,
+                    size = 38.dp,
+                )
+                Spacer(Modifier.width(6.dp))
+                IconActionButton(
+                    icon = Icons.Rounded.Logout,
+                    contentDescription = "Sair do canal",
+                    onClick = onAskEnd,
+                    background = Surface2,
+                    tint = ErrorRed,
+                    size = 38.dp,
+                )
+                Spacer(Modifier.width(6.dp))
+                IconActionButton(
+                    icon = Icons.Rounded.Login,
+                    contentDescription = if (isFocused) "Voltar ao canal" else "Abrir canal",
+                    onClick = onOpen,
+                    background = Orange,
+                    tint = Color(0xFF1B0E04),
                     size = 38.dp,
                 )
             }
@@ -760,19 +785,6 @@ private fun ActiveRoomCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(
-                    text = "Encerrar",
-                    onClick = onAskEnd,
-                    modifier = Modifier.weight(1f),
-                )
-                PrimaryButton(
-                    text = if (isFocused) "Voltar ao canal" else "Abrir canal",
-                    onClick = onOpen,
-                    modifier = Modifier.weight(1.3f),
-                )
-            }
         }
     }
 }
@@ -953,11 +965,122 @@ private fun InternetPanel(
     }
 }
 
-/**
- * Campo de sala + lista de salas criadas. Fica visível para deixar evidente que dá para
- * digitar um código de 6 dígitos, escolher uma sala já criada ou criar outra.
- */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddChannelSheet(
+    state: UiState,
+    mode: Mode,
+    onDismiss: () -> Unit,
+    onRoomChange: (String) -> Unit,
+    onSelectRoom: (String) -> Unit,
+    onCreateRoom: (Mode) -> Unit,
+    onEnterInternet: () -> Unit,
+    onEnterAuto: (String?) -> Unit,
+    onOpenWifiHost: () -> Unit,
+    onOpenWifiJoin: () -> Unit,
+    onOpenBluetoothHost: () -> Unit,
+    onOpenBluetoothJoin: () -> Unit,
+    onOpenLocalJoin: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val complete = state.roomInput.length == 6
+    val partial = state.roomInput.isNotEmpty() && !complete
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Surface1,
+        contentColor = Cream,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = OutlineDark) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Criar ou entrar em canal",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                color = Cream,
+                fontWeight = FontWeight.Bold,
+            )
+            when (mode) {
+                Mode.INTERNET, Mode.AUTO -> {
+                    RoomPicker(
+                        state = state,
+                        optional = mode == Mode.AUTO,
+                        onRoomChange = onRoomChange,
+                        onSelectRoom = onSelectRoom,
+                        onDone = {
+                            if (mode == Mode.INTERNET) {
+                                if (complete) onEnterInternet()
+                            } else {
+                                onEnterAuto(state.roomInput.takeIf { complete })
+                            }
+                        },
+                    )
+                    SecondaryButton(
+                        text = "Buscar canais locais (Wi-Fi e Bluetooth)",
+                        onClick = onOpenLocalJoin,
+                        icon = Icons.Rounded.Search,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SecondaryButton(
+                            text = "Criar canal",
+                            onClick = { onCreateRoom(mode) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PrimaryButton(
+                            text = "Entrar",
+                            onClick = {
+                                if (mode == Mode.INTERNET) onEnterInternet()
+                                else onEnterAuto(state.roomInput.takeIf { complete })
+                            },
+                            enabled = if (mode == Mode.INTERNET) complete else !partial,
+                            modifier = Modifier.weight(1.2f),
+                        )
+                    }
+                }
+                Mode.WIFI -> {
+                    Text(
+                        text = "Mesma rede ou hotspot",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CreamMuted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SecondaryButton("Buscar canais", onOpenWifiJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                        PrimaryButton("Abrir", onOpenWifiHost, modifier = Modifier.weight(1f))
+                    }
+                }
+                Mode.BLUETOOTH -> {
+                    Text(
+                        text = "Celulares pareados",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CreamMuted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SecondaryButton("Buscar canais", onOpenBluetoothJoin, icon = Icons.Rounded.Search, modifier = Modifier.weight(1f))
+                        PrimaryButton("Abrir", onOpenBluetoothHost, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Campo do código do canal + ação de criar. Os canais ativos são restaurados automaticamente. */
 @Composable
 private fun RoomPicker(
     state: UiState,
@@ -974,7 +1097,7 @@ private fun RoomPicker(
     )
     Text(
         text = if (optional) {
-            "Digite o código, escolha um canal criado ou crie outro."
+            "Digite o código de 6 dígitos ou crie um canal."
         } else {
             "Digite o código de 6 dígitos ou crie um canal."
         },
@@ -986,6 +1109,15 @@ private fun RoomPicker(
         onValueChange = onRoomChange,
         onDone = onDone,
     )
+    val clipboard = LocalClipboardManager.current
+    val pastedCode = remember { extractRoomCode(clipboard.getText()?.text) }
+    if (pastedCode != null && pastedCode != state.roomInput) {
+        SecondaryButton(
+            text = "Colar código $pastedCode",
+            onClick = { onRoomChange(pastedCode) },
+            icon = Icons.Rounded.ContentPaste,
+        )
+    }
     if (state.roomInput.isNotEmpty() && !complete) {
         Text(
             text = "Código incompleto",
@@ -993,40 +1125,16 @@ private fun RoomPicker(
             color = Orange,
         )
     }
-    if (state.savedRooms.isNotEmpty()) {
-        Text(
-            text = "Meus canais",
-            style = MaterialTheme.typography.labelMedium,
-            color = CreamMuted,
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            state.savedRooms.asReversed().forEach { room ->
-                val selected = room.code == state.roomInput
-                Surface(
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onSelectRoom(room.code) }
-                        .semantics {
-                            contentDescription = "Canal ${room.code}, modo ${room.mode.title}"
-                        },
-                    shape = RoundedCornerShape(50),
-                    color = if (selected) OrangeSoft else Surface1,
-                    border = BorderStroke(1.dp, if (selected) Orange else OutlineDark),
-                ) {
-                    Text(
-                        text = room.chipLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (selected) Orange else Cream,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
-    }
+
+}
+
+private fun extractRoomCode(text: String?): String? {
+    if (text.isNullOrBlank()) return null
+    val trimmed = text.trim()
+    if (trimmed.length == 6 && trimmed.all { it.isDigit() }) return trimmed
+    return Regex("""(?<!\d)(\d{6})(?!\d)""").findAll(trimmed)
+        .map { it.groupValues[1] }
+        .lastOrNull()
 }
 
 @Composable

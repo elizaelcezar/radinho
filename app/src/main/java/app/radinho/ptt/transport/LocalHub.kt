@@ -103,8 +103,12 @@ class LocalHub(
                     val p = Peer(id, hello.name, link, tag)
                     peers[id] = p
                     if (ownerKey == null) {
-                        ownerKey = hello.ownerKey
-                        ownerId = if (hello.ownerKey == null) id else id
+                        if (hello.ownerKey != null) {
+                            ownerKey = hello.ownerKey
+                            ownerId = id
+                        } else if (ownerId == null) {
+                            ownerId = id
+                        }
                     } else if (hello.ownerKey != null && hello.ownerKey == ownerKey) {
                         ownerId = id
                     }

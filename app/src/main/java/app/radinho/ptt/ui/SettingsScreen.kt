@@ -86,21 +86,6 @@ fun SettingsScreen(
     onDownloadUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
-    fun shareToWhatsApp() {
-        // Link estável: o GitHub sempre entrega o asset Radinho-latest.apk da release mais recente.
-        val link = "https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk"
-        val message = "Baixe o Radinho e fale comigo ao vivo: $link"
-        val base = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, message)
-        }
-        val whats = Intent(base).apply { setPackage("com.whatsapp") }
-        val launched = runCatching { context.startActivity(whats) }.isSuccess ||
-            runCatching { context.startActivity(Intent(base).setPackage("com.whatsapp.w4b")) }.isSuccess
-        if (!launched) {
-            runCatching { context.startActivity(Intent.createChooser(base, "Compartilhar Radinho")) }
-        }
-    }
     var nameDraft by remember { mutableStateOf(state.name) }
     var nameSavedTick by remember { mutableStateOf(false) }
 
@@ -347,21 +332,48 @@ fun SettingsScreen(
                             Text("Bateria", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, tint = Orange, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(7.dp))
+                }
+            }
+            Spacer(Modifier.height(sectionGap))
+            CompactLabel("Compartilhar")
+            Spacer(Modifier.height(gap))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = Surface1,
+                border = BorderStroke(1.dp, OutlineDark.copy(alpha = 0.75f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(Orange.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = Orange, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
                             text = "Indicar para um amigo",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = Cream,
-                            modifier = Modifier.weight(1f),
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        TextButton(
-                            onClick = { shareToWhatsApp() },
-                            modifier = Modifier.heightIn(min = 38.dp),
-                        ) {
-                            Text("Compartilhar", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        }
+                        Text(
+                            text = "Envia o ícone e o link do Radinho pelo WhatsApp.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CreamMuted,
+                        )
+                    }
+                    TextButton(
+                        onClick = { shareRadinhoToWhatsApp(context) },
+                        modifier = Modifier.heightIn(min = 40.dp),
+                    ) {
+                        Text("Compartilhar", color = Orange, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }

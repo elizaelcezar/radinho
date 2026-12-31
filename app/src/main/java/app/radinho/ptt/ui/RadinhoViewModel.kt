@@ -3,6 +3,8 @@ package app.radinho.ptt.ui
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
+import android.provider.Settings
+import java.security.MessageDigest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.ComponentName
@@ -72,6 +74,11 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             uiSounds = prefs.uiSounds,
             savedRooms = prefs.savedRooms,
             contacts = prefs.contacts,
+            update = UpdateUi(
+                latest = prefs.cachedUpdate?.takeIf {
+                    UpdateReleaseParser.isNewer(it.version, BuildConfig.VERSION_NAME)
+                },
+            ),
         )
     )
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -120,17 +127,37 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val latest = withContext(Dispatchers.IO) { UpdateManager.fetchLatest() }
             val newer = latest?.takeIf { UpdateReleaseParser.isNewer(it.version, BuildConfig.VERSION_NAME) }
+            if (newer != null) prefs.cachedUpdate = newer
+            if (latest != null && newer == null) prefs.cachedUpdate = null
             _ui.update { ui ->
-                ui.copy(
-                    update = ui.update.copy(
-                        checking = false,
-                        latest = newer,
-                        upToDate = if (latest == null) null else newer == null,
-                        error = if (latest == null && manual) {
-                            "Não foi possível verificar a atualização. Verifique sua internet."
-                        } else null,
+                when {
+                    // Falha de rede/rate limit: nunca apaga o aviso já conhecido.
+                    latest == null -> ui.copy(
+                        update = ui.update.copy(
+                            checking = false,
+                            upToDate = null,
+                            error = if (manual) {
+                                "Não foi possível verificar a atualização. Verifique sua internet."
+                            } else null,
+                        )
                     )
-                )
+                    newer != null -> ui.copy(
+                        update = ui.update.copy(
+                            checking = false,
+                            latest = newer,
+                            upToDate = false,
+                            error = null,
+                        )
+                    )
+                    else -> ui.copy(
+                        update = ui.update.copy(
+                            checking = false,
+                            latest = null,
+                            upToDate = true,
+                            error = null,
+                        )
+                    )
+                }
             }
         }
     }
@@ -336,7 +363,14 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun ensureOwnerKey(room: String): String {
         prefs.ownerKey(room)?.let { return it }
-        val key = java.util.UUID.randomUUID().toString().replace("-", "").take(24)
+        // Determinístico por aparelho + canal: sobrevive a limpar dados/reinstalar o app.
+        val androidId = runCatching {
+            Settings.Secure.getString(getApplication<Application>().contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty().ifBlank { "radinho-device" }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$androidId|$room".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val key = "c" + digest.take(31)
         prefs.setOwnerKey(room, key)
         return key
     }

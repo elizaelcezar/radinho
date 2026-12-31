@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.AlertDialog
@@ -83,6 +85,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -100,6 +103,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
 import app.radinho.ptt.protocol.PeerInfo
 import app.radinho.ptt.service.AutoPolicy
 import app.radinho.ptt.ui.components.BottomActionBar
@@ -139,7 +143,6 @@ fun ChannelScreen(
     channels: List<ChannelUiState>,
     tapToTalk: Boolean,
     onMinimize: () -> Unit,
-    onEndChannel: () -> Unit,
     onPressStart: () -> Unit,
     onPressEnd: () -> Unit,
     onToggle: () -> Unit,
@@ -152,6 +155,21 @@ fun ChannelScreen(
 ) {
     val session = channel.session
     var ownerConfirm by remember { mutableStateOf<OwnerConfirmState?>(null) }
+    val context = LocalContext.current
+    fun shareChannelToWhatsApp() {
+        val code = channel.room ?: return
+        val link = "https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk"
+        val message = "Entre no meu canal no Radinho! Código: $code. Baixe aqui: $link"
+        val base = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+        val launched = runCatching { context.startActivity(Intent(base).setPackage("com.whatsapp")) }.isSuccess ||
+            runCatching { context.startActivity(Intent(base).setPackage("com.whatsapp.w4b")) }.isSuccess
+        if (!launched) {
+            runCatching { context.startActivity(Intent.createChooser(base, "Compartilhar canal")) }
+        }
+    }
     val autoInternet = channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET
     val infoText = when (channel.mode) {
         Mode.AUTO -> when (channel.transport) {
@@ -322,69 +340,96 @@ fun ChannelScreen(
             }
             Spacer(Modifier.height(4.dp))
         }
-        BottomActionBar(modifier = Modifier.fillMaxWidth()) {
-            IconActionButton(
-                icon = Icons.Rounded.ArrowBack,
-                contentDescription = "Minimizar e continuar ouvindo",
-                onClick = onMinimize,
-                background = Surface2,
-                tint = Cream,
-                size = 46.dp,
-            )
-            if (copyText != null) {
-                IconActionButton(
-                    icon = Icons.Rounded.ContentCopy,
-                    contentDescription = copyDescription,
-                    onClick = { onCopy(copyText, copyMessage) },
-                    background = Surface2,
-                    tint = Orange,
-                    size = 46.dp,
-                )
-            }
-            if (channel.isOwner) {
-                TextButton(
-                    onClick = {
-                        ownerConfirm = OwnerConfirmState(
-                            title = "Excluir canal?",
-                            text = "Todos os participantes serão desconectados e o canal será encerrado.",
-                            confirmLabel = "Excluir canal",
-                            action = onDeleteRoom,
-                        )
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
-                    modifier = Modifier.heightIn(min = 46.dp),
+        ChannelActionBar {
+            if (channel.room != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = null,
-                        tint = ErrorRed,
-                        modifier = Modifier.size(18.dp),
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "CÓDIGO DO CANAL",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                            color = CreamMuted,
+                            letterSpacing = 1.sp,
+                        )
+                        Text(
+                            text = channel.room.orEmpty(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Cream,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    ChannelPillButton(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Copiar",
+                        contentDescription = "Copiar código do canal",
+                        onClick = { onCopy(channel.room.orEmpty(), "Código copiado") },
+                        tint = Orange,
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Excluir", color = ErrorRed, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    ChannelPillButton(
+                        icon = Icons.Rounded.Share,
+                        label = "Compartilhar",
+                        contentDescription = "Compartilhar código do canal no WhatsApp",
+                        onClick = { shareChannelToWhatsApp() },
+                        tint = Mint,
+                    )
+                }
+            } else if (copyText != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = copyText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Cream,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ChannelPillButton(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Copiar",
+                        contentDescription = copyDescription,
+                        onClick = { onCopy(copyText, copyMessage) },
+                        tint = Orange,
+                    )
                 }
             }
-            TextButton(
-                onClick = {
-                    ownerConfirm = OwnerConfirmState(
-                        title = "Sair do canal?",
-                        text = "Você sairia deste canal e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, o canal continua ativo para elas.",
-                        confirmLabel = "Sair",
-                        action = onEndChannel,
-                    )
-                },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "Sair",
-                    color = ErrorRed,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                ChannelBarButton(
+                    icon = Icons.Rounded.ArrowBack,
+                    label = "Voltar",
+                    contentDescription = "Minimizar e continuar ouvindo",
+                    onClick = onMinimize,
+                    tint = Cream,
+                    modifier = Modifier.weight(1f),
                 )
+                if (channel.isOwner) {
+                    ChannelBarButton(
+                        icon = Icons.Rounded.Delete,
+                        label = "Excluir",
+                        contentDescription = "Excluir canal",
+                        onClick = {
+                            ownerConfirm = OwnerConfirmState(
+                                title = "Excluir canal?",
+                                text = "Todos os participantes serão desconectados e o canal será encerrado.",
+                                confirmLabel = "Excluir canal",
+                                action = onDeleteRoom,
+                            )
+                        },
+                        tint = ErrorRed,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         }
@@ -410,6 +455,91 @@ fun ChannelScreen(
                     Text("Cancelar", color = CreamMuted)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun ChannelActionBar(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Surface2, Surface1)))
+            .border(1.dp, OutlineDark.copy(alpha = 0.9f), shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun ChannelPillButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color,
+) {
+    val shape = RoundedCornerShape(13.dp)
+    Row(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .background(Surface2)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+        Text(
+            text = label,
+            color = tint,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ChannelBarButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .heightIn(min = 54.dp)
+            .clip(shape)
+            .background(Surface2)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .padding(horizontal = 4.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(21.dp),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = tint,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 13.sp),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1211,29 +1341,6 @@ private fun ChannelBottomInfo(channel: ChannelUiState, onCopy: (String, String) 
     val usesCode = channel.mode == Mode.INTERNET ||
         (channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET)
     when {
-        session.phase == ChannelPhase.WAITING && usesCode && !channel.room.isNullOrBlank() -> {
-            PanelCard {
-                Column {
-                    Column {
-                        SectionLabel("Código do canal")
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = channel.room.orEmpty(),
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 6.sp,
-                            color = Cream,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Aguardando alguém…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Mint,
-                    )
-                }
-            }
-        }
         session.phase == ChannelPhase.WAITING && channel.isHost && channel.mode == Mode.WIFI -> {
             PanelCard {
                 Column {

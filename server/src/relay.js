@@ -798,9 +798,13 @@ export function createRelayServer(options = {}) {
     conn.name = name;
     conn.room = room;
     if (room.ownerKey === null) {
-      // Sala legada sem chave: primeiro a entrar vira dono como antes.
-      if (room.ownerId === null) {
+      // Sala nova ou legada sem chave: quem apresenta a primeira ownerKey vira dono
+      // (permite o criador recuperar canais criados antes do recurso); sem chave,
+      // o primeiro a entrar vira dono como antes.
+      if (ownerKey !== null) {
         room.ownerKey = ownerKey;
+        room.ownerId = assignedId;
+      } else if (room.ownerId === null) {
         room.ownerId = assignedId;
       }
     } else if (ownerKey !== null && ownerKey === room.ownerKey) {

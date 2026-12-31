@@ -125,6 +125,35 @@ reconexão breve e explícita (“Trocando para…”).
   canal (Voltar/minimizar, copiar código/endereço, Excluir para o proprietário
   e Encerrar com confirmação), além das abas de salas no rodapé; o topo do canal
   fica só com o título/estado e o PTT continua grande na região inferior central.
+- **Aviso de atualização persistente**: a versão mais nova encontrada fica
+  guardada no aparelho e o cartão **“Nova versão disponível”** continua na Home
+  mesmo offline ou se a consulta ao GitHub falhar (rate limit/rede); só some
+  depois de instalar a versão nova ou quando não há release mais recente.
+- **Cartão do canal compacto**: **Silenciar**, **Sair** (ícone de porta
+  saindo, vermelho) e **Abrir/Voltar** (ícone de entrar, laranja) ficam na
+  mesma linha do título, ao lado do ícone de som; os botões grandes
+  “Encerrar/Abrir canal” embaixo foram removidos.
+- **Barra inferior da Home**: **Contatos** e **Configurações** saíram do topo
+  e ficaram na barra inferior, junto com **Criar canal**/**Entrar** (ou
+  **Buscar canais**/**Abrir** nos modos locais), ao alcance do polegar.
+- **Colar código inteligente**: o campo de código mostra **Colar código
+  XXXXXX** quando o clipboard tem um código de 6 dígitos (inclusive extraído
+  de mensagens do WhatsApp com link); o campo de IP local também detecta e
+  cola endereços.
+- **Buscar canais locais**: na folha de criar/entrar há **Buscar canais locais
+  (Wi-Fi e Bluetooth)** com abas para ver canais Wi-Fi da rede/hotspot, campo
+  para IP e aparelhos Bluetooth pareados.
+- **Criar/entrar em outro canal em bottom sheet**: com canais ativos, o botão
+  **Criar ou entrar em outro canal** abre uma folha deslizando de baixo (como a
+  barra inferior), com campo de código e ações **Criar canal**/**Entrar**; o
+  formulário não aparece mais como cartão no meio da Home.
+- **Barra do canal**: mostra o **código do canal** com botões **Copiar** e
+  **Compartilhar** (WhatsApp com código + link estável), e na linha inferior
+  **Voltar** e **Excluir** (proprietário). **Sair/Encerrar** fica na Home e na
+  notificação, fora da tela do canal.
+- **Barra do canal com rótulos**: os botões inferiores do canal agora têm
+  ícone + texto (**Voltar**, **Copiar**, **Excluir**, **Sair**) em blocos
+  individuais, deixando claro o que cada um faz.
 - **Home com ações claras**: **Contatos** e **Configurações** ficam em dois
   botões compactos rotulados lado a lado abaixo do logo (sem quebra de linha),
   e a barra inferior mantém **Criar ou entrar em outro canal**; no canal, a
@@ -132,6 +161,9 @@ reconexão breve e explícita (“Trocando para…”).
 - **Canal sem cortes**: os cartões do carrossel não usam mais escala que
   cortava a borda esquerda; “Todos” ficou mais largo e com texto curto, e o
   carrossel mantém altura fixa sem esconder o PTT ou a barra inferior.
+- **Sem lista de histórico na Home**: o campo de canal não mostra mais chips
+  “Meus canais”; os canais ativos são restaurados automaticamente e a criação
+  usa código único.
 - **Contatos**: a Home tem um botão de **Contatos** com as pessoas que já
   estiveram em canais com você (nome, último canal, disponível agora). Se a
   pessoa estiver em um canal ativo, **Falar direto** foca o canal e ativa o
@@ -150,10 +182,15 @@ reconexão breve e explícita (“Trocando para…”).
   seleção de privado (duplo tom) × todos, sucesso/erro e toques de navegação.
   Pode ser desligado em **Configurações → Fala → Sons da interface** (padrão
   ligado); os sons usam `ToneGenerator` (sem arquivos extras).
+- **Compartilhar em destaque**: botão de ícone no canto superior direito da
+  Home e seção própria **Compartilhar** nas Configurações (fora de Privacidade
+  e bateria) abrem o WhatsApp com o ícone e o link estável.
 - **Indicar para um amigo**: em Configurações, o botão **Compartilhar** abre o
   WhatsApp (ou o seletor de apps, se não instalado) com uma mensagem curta e o
   **link estável da última versão**:
   `https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk`.
+  Vai junto uma miniatura com o **ícone do Radinho** (PNG em `res/raw`) como
+  anexo/imagem com legenda no WhatsApp.
 - **Configurações em uma tela**: nome, fala/sons, atualização e
   privacidade/bateria em cartões compactos (dois switches lado a lado,
   atualização em uma linha) para caber na tela sem precisar rolar. O servidor
@@ -183,10 +220,12 @@ reconexão breve e explícita (“Trocando para…”).
   reconectar (mesmo nome/id). A sala/Home mostram quem está offline entre os
   participantes. Sair/remover/bloquear pelo proprietário remove o cartão.
 - **Proprietário persistente do canal**: o criador guarda uma chave local
-  (`ownerKey`) enviada no `hello`; se sair/fechar o app, a propriedade fica
+  determinística (Android ID + código do canal, sobrevive a limpar dados ou
+  reinstalar o APK) enviada no `hello`; se sair/fechar o app, a propriedade fica
   reservada e não passa para outro participante. Ao voltar com a mesma chave,
   recupera o cargo de **PROPRIETÁRIO** e o botão **Excluir canal**. A exclusão
-  definitiva limpa a reserva.
+  definitiva limpa a reserva. Canais legados sem chave podem ser reivindicados
+  pelo primeiro cliente atualizado que entrar com `ownerKey`.
 - **Proprietário da sala**: o primeiro a entrar vira proprietário (o cargo
   transfere para o próximo ao sair). Na tela do canal ele vê **PROPRIETÁRIO** e
   pode **remover** um participante (kick), **bloquear** (não volta àquela sala
@@ -226,16 +265,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 - **Link estável (sempre a última versão):**
   <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk>
-- **Download desta versão:** [Radinho-1.4.13.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.13/Radinho-1.4.13.apk)
-  (também disponível em `/workspace/Radinho-1.4.13.apk` neste ambiente e em
+- **Download desta versão:** [Radinho-1.4.14.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.14/Radinho-1.4.14.apk)
+  (também disponível em `/workspace/Radinho-1.4.14.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `c710229c218486fac30c3b8249b33170ff3872b4eeefe996b6798cca53784bd9`.
+- SHA-256 do APK final: `560930854afb5e3672a8780cd75ad0b42bde10d3ec3cb9bb9215dccd7d6af7e0`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.13` (versionCode 18) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.14` (versionCode 19) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -243,7 +282,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.13.apk`.
+`adb install Radinho-1.4.14.apk`.
 
 ## Como usar
 

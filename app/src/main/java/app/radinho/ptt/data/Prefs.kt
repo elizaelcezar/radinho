@@ -3,6 +3,7 @@ package app.radinho.ptt.data
 import android.content.Context
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.protocol.ServerUrl
+import app.radinho.ptt.protocol.UpdateRelease
 import app.radinho.ptt.protocol.Validation
 
 /** Preferências locais (SharedPreferences): nome, servidor de internet e modo de toque do PTT. */
@@ -76,8 +77,35 @@ class Prefs(context: Context) {
             return generated
         }
 
+    /** Última atualização conhecida: mantém o aviso na Home mesmo se a checagem falhar. */
+    var cachedUpdate: UpdateRelease?
+        get() {
+            val version = prefs.getString(KEY_UPDATE_VERSION, null)?.takeIf { it.isNotBlank() } ?: return null
+            val apkUrl = prefs.getString(KEY_UPDATE_URL, null)?.takeIf { it.startsWith("https://") } ?: return null
+            val notes = prefs.getString(KEY_UPDATE_NOTES, null)
+            return UpdateRelease(version, apkUrl, notes)
+        }
+        set(value) {
+            if (value == null) {
+                prefs.edit()
+                    .remove(KEY_UPDATE_VERSION)
+                    .remove(KEY_UPDATE_URL)
+                    .remove(KEY_UPDATE_NOTES)
+                    .apply()
+            } else {
+                prefs.edit()
+                    .putString(KEY_UPDATE_VERSION, value.version)
+                    .putString(KEY_UPDATE_URL, value.apkUrl)
+                    .putString(KEY_UPDATE_NOTES, value.notes)
+                    .apply()
+            }
+        }
+
     companion object {
         private const val FILE = "radinho_prefs"
+        private const val KEY_UPDATE_VERSION = "update_version"
+        private const val KEY_UPDATE_URL = "update_apk_url"
+        private const val KEY_UPDATE_NOTES = "update_notes"
         private const val KEY_NAME = "name"
         private const val KEY_SERVER = "server_url"
         private const val KEY_TAP = "tap_to_talk"

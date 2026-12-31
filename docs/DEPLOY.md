@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.13/Radinho-1.4.13.apk> (fixo) |
-| SHA-256 do APK | `c710229c218486fac30c3b8249b33170ff3872b4eeefe996b6798cca53784bd9` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.14/Radinho-1.4.14.apk> (fixo) |
+| SHA-256 do APK | `560930854afb5e3672a8780cd75ad0b42bde10d3ec3cb9bb9215dccd7d6af7e0` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -223,6 +223,19 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk
   (cada nova release deve publicar o alias `Radinho-latest.apk`).
 - Configurações → Compartilhar abre WhatsApp (ou seletor) com mensagem curta e link estável.
+
+## 4.15 Publicação 1.4.14 (UI: barra do canal, bottom sheet, cartão compacto, compartilhar e update persistente; relay ownership)
+
+- APK `1.4.14` (`versionCode 19`) assinado v2 (`CN=Radinho`), 11.933.739 bytes,
+  SHA-256 `560930854afb5e3672a8780cd75ad0b42bde10d3ec3cb9bb9215dccd7d6af7e0`, release `v1.4.14` com assets `Radinho-1.4.14.apk` e
+  `Radinho-latest.apk`.
+- Barra do canal com código + Copiar/Compartilhar e Voltar/Excluir; cartão de
+  canal compacto com mutar/sair/entrar na mesma linha; paleta e atalhos da Home
+  na barra inferior; criar/entrar em bottom sheet com colar inteligente e busca
+  local Wi-Fi/Bluetooth; aviso de atualização persistente; share no topo da
+  Home e seção Compartilhar nos ajustes.
+- Relay `1.2.0` redeployado com `ownerKey` legada aceita na primeira entrada
+  (recuperação de canal antigo pelo criador).
 
 ## 5. Segurança e operação
 

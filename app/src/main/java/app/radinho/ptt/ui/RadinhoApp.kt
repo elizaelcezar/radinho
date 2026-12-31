@@ -270,7 +270,9 @@ fun RadinhoApp(vm: RadinhoViewModel) {
 
     // Segundo plano (ON_STOP): para apenas a captura; o serviço em primeiro plano continua o canal.
     var joinSheet by remember { mutableStateOf<Mode?>(null) }
+    var localJoin by remember { mutableStateOf(false) }
     val currentJoinSheet by rememberUpdatedState(joinSheet)
+    val currentLocalJoin by rememberUpdatedState(localJoin)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -279,7 +281,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                 Lifecycle.Event.ON_RESUME -> {
                     vm.restoreActiveChannelsIfNeeded()
                     vm.refreshUpdateOnForeground()
-                    if (currentJoinSheet == Mode.BLUETOOTH) vm.refreshPairedDevices()
+                    if (currentJoinSheet == Mode.BLUETOOTH || currentLocalJoin) vm.refreshPairedDevices()
                     // Voltou dos ajustes com as permissões concedidas: retoma a ação pendente.
                     val action = deniedAction
                     if (action != null && deniedRequired.isNotEmpty() && deniedRequired.all { isGranted(it) }) {
@@ -352,6 +354,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             }
                         }
                     },
+                    onOpenLocalJoin = { withName { localJoin = true } },
                     onOpenChannel = { key -> vm.openChannel(key) },
                     onEndChannel = { key -> vm.leaveChannel(key) },
                     onEnterAuto = { code -> startAutoChannel(code) },
@@ -368,7 +371,6 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             channels = state.channels.ifEmpty { listOf(channel) },
                             tapToTalk = state.tapToTalk,
                             onMinimize = vm::minimizeChannel,
-                            onEndChannel = { vm.leaveChannel(channel.key) },
                             onPressStart = vm::startTalking,
                             onPressEnd = vm::stopTalking,
                             onToggle = vm::toggleTalking,
@@ -462,6 +464,41 @@ fun RadinhoApp(vm: RadinhoViewModel) {
 
             else -> Unit
         }
+    }
+
+    if (state.screen == Screen.HOME && localJoin) {
+        LocalJoinSheet(
+            state = state,
+            initialTab = Mode.WIFI,
+            onDismiss = {
+                localJoin = false
+                vm.stopWifiDiscovery()
+            },
+            onDiscover = vm::startWifiDiscovery,
+            onStopDiscover = vm::stopWifiDiscovery,
+            onConnectHost = { host ->
+                withName {
+                    localJoin = false
+                    withChannelPermissions { vm.startWifiClient(host.host, host.port, host.name) }
+                }
+            },
+            onConnectManual = { host, port ->
+                withName {
+                    localJoin = false
+                    withChannelPermissions { vm.startWifiClient(host, port, null) }
+                }
+            },
+            onRefreshPaired = vm::refreshPairedDevices,
+            onOpenBluetoothSettings = openBluetoothSettings,
+            onSelectDevice = { device ->
+                withName {
+                    localJoin = false
+                    withChannelPermissions(extraRequired = bluetoothConnect) {
+                        vm.startBluetoothClient(device.address, device.name)
+                    }
+                }
+            },
+        )
     }
 
     if (state.name.isBlank() || pendingNameAction != null) {
