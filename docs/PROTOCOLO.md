@@ -81,6 +81,8 @@ descartado e o destino é limpo — **nunca** há fallback para broadcast.
   fallback `"Convidado"`.
 - `id`: inteiro 1..65535. Em colisão na sala, o servidor/hub atribui outro id
   livre e informa no `welcome`.
+- Presença: participantes offline ficam no roster (`online:false`) até enviarem
+  `{"t":"leave","v":1}`; a saída explícita gera `removed:[id]` na presença.
 - Limite: **16 participantes por sala** (incluindo o host no modo local).
 - `dm`: `v` precisa ser `1` e `to` inteiro em `0..65535`; inválido limpa o
   destino (fail-closed).
@@ -189,7 +191,7 @@ Regras idênticas de sala e de fluxo:
 ## 5. Servidor Internet — HTTP
 
 - `GET /health` → `200 application/json`:
-  `{"ok":true,"service":"radinho-relay","version":"1.2.4","rooms":0,"clients":0}`
+  `{"ok":true,"service":"radinho-relay","version":"1.2.5","rooms":0,"clients":0}`
 - `GET /` → `200 application/json` com nome, versão e endpoints (sem HTML).
 - WebSocket em `/ws`; qualquer outro caminho → `404` JSON; upgrade com
   `Origin` → `403` JSON (`forbidden_origin`).

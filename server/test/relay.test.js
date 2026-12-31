@@ -279,7 +279,9 @@ function waitPresence(client, expected, minCount = 1, timeoutMs = 3000) {
       const list = c.jsonMessages().filter((m) => m && m.t === 'presence');
       if (list.length < minCount) return null;
       const last = list[list.length - 1];
-      return peersKey(last.peers) === key ? last : null;
+      // Lista online por padrão; o roster completo (offline) tem teste próprio.
+      const onlinePeers = (last.peers || []).filter((p) => p.online !== false);
+      return peersKey(onlinePeers) === key ? last : null;
     },
     `presence ${key} (>= ${minCount})`,
     timeoutMs,
@@ -344,7 +346,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.4');
+  assert.equal(pkg.version, '1.2.5');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -372,7 +374,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.4',
+    version: '1.2.5',
     rooms: 0,
     clients: 0,
   });
@@ -381,7 +383,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.4');
+  assert.equal(root.json.version, '1.2.5');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -525,7 +527,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.4',
+    version: '1.2.5',
     rooms: 1,
     clients: 1,
   });
@@ -928,7 +930,7 @@ test('maxConnections=2: upgrade recusado com 503 server_busy (inclui pré-hello)
     ],
     1,
   );
-  assert.equal(pres.peers.length, 2);
+  assert.equal(pres.peers.filter((x) => x.online !== false).length, 2);
   health = await httpGet(ctx.base, '/health');
   assert.equal(health.json.rooms, 1);
   assert.equal(health.json.clients, 2);
@@ -2017,4 +2019,45 @@ test('página pública /baixar e ícone com Open Graph para preview no WhatsApp'
   assert.deepEqual([...bytes.slice(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const root = await httpGet(ctx.base, '/');
   assert.equal(root.json.endpoints.download, 'GET /baixar');
+});
+
+
+test('roster offline: participante que cai fica listado; leave explícito remove; reconexão não duplica', async (t) => {
+  const ctx = await startRelay(t);
+  const a = await ctx.connect();
+  const b = await ctx.connect();
+  await helloOk(a, '565656', 1, 'Ana');
+  await helloOk(b, '565656', 2, 'Misa');
+  await waitPresence(a, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Misa' }], 2);
+
+  // Queda inesperada (fechou app): Misa fica offline no roster para um novo entrante.
+  await b.terminate();
+  await b.waitClose();
+  await waitPresence(a, [{ id: 1, name: 'Ana' }], 3);
+  const c = await ctx.connect();
+  const wc = await helloOk(c, '565656', 3, 'Bia');
+  assert.equal(wc.id, 3);
+  const pc = await waitPresence(c, [{ id: 1, name: 'Ana' }, { id: 3, name: 'Bia' }], 1);
+  const misa = pc.peers.find((p) => p.name === 'Misa');
+  assert.ok(misa);
+  assert.equal(misa.online, false);
+  assert.equal(pc.peers.filter((p) => p.name === 'Misa').length, 1);
+
+  // Volta com mesma ownerKey em outro id: remove a entrada offline antiga (não duplica).
+  const key = 'misa1234567890abcdef';
+  const b2 = await ctx.connect();
+  await b2.sendJson({ t: 'hello', v: 1, room: '565656', id: 4, name: 'Misa', ownerKey: key });
+  await b2.waitJson((m) => m.t === 'welcome');
+  await waitPresence(c, [{ id: 1, name: 'Ana' }, { id: 3, name: 'Bia' }, { id: 4, name: 'Misa' }], 2);
+
+  // Leave explícito remove do roster e os outros recebem removed=[4].
+  const before = c.jsonMessages().filter((m) => m && m.t === 'presence').length;
+  await b2.sendJson({ t: 'leave', v: 1 });
+  await b2.waitClose();
+  const withRemoved = await c.waitFor(
+    (cl) => cl.jsonMessages().filter((m) => m && m.t === 'presence').slice(before).find((m) => Array.isArray(m.removed) && m.removed.includes(4)) || null,
+    'presence removed 4',
+  );
+  assert.deepEqual(withRemoved.removed, [4]);
+  assert.equal(withRemoved.peers.some((p) => p.name === 'Misa'), false);
 });

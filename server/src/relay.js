@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.4';
+export const VERSION = '1.2.5';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -722,6 +722,12 @@ export function createRelayServer(options = {}) {
       handleOwnerDelete(conn, msg);
       return;
     }
+    if (msg.t === 'leave') {
+      conn.leaving = true;
+      cleanupConnection(conn);
+      try { conn.ws.close(1000, 'leave'); } catch { /* ignore */ }
+      return;
+    }
     // hello repetido e mensagens desconhecidas são ignorados.
   }
 
@@ -733,7 +739,11 @@ export function createRelayServer(options = {}) {
     if (name === conn.name) return;
     conn.name = name;
     const room = conn.room;
-    if (room && !room.deleted) broadcastPresence(room);
+    if (room && !room.deleted) {
+      const member = room.members.get(conn.id);
+      if (member) member.name = name;
+      broadcastPresence(room);
+    }
   }
 
   function handleOwnerRemove(conn, msg, block) {
@@ -751,6 +761,7 @@ export function createRelayServer(options = {}) {
       if (c.id === msg.target) { target = c; break; }
     }
     if (!target) return;
+    room.members.delete(target.id);
     if (block) {
       room.blockedIds.add(target.id);
       room.blockedNames.add(target.name);
@@ -874,7 +885,36 @@ export function createRelayServer(options = {}) {
 
     let assignedId = id;
     if (room) {
-      while (roomHasId(room, assignedId)) {
+      // Reconexão do mesmo aparelho/canal (mesma ownerKey ou mesmo id offline):
+      // remove a entrada/conexão antiga para não duplicar/“eu offline”.
+      let existing = null;
+      if (ownerKey !== null) {
+        for (const m of room.members.values()) {
+          if (m.ownerKey === ownerKey) { existing = m; break; }
+        }
+      }
+      if (existing === null) {
+        const byId = room.members.get(id);
+        if (byId && !byId.online) existing = byId;
+      }
+      if (existing !== null && existing.ownerKey !== null && ownerKey !== null && existing.ownerKey !== ownerKey) {
+        existing = null;
+      }
+      if (existing !== null) {
+        for (const c of [...room.clients.values()]) {
+          if (c !== conn && (c.id === existing.id || (ownerKey !== null && c.ownerKey === ownerKey))) {
+            room.clients.delete(c.ws);
+            c.joined = false;
+            c.room = null;
+            try { c.ws.close(1000, 'replaced'); } catch { /* ignore */ }
+          }
+        }
+        room.audioTurns.delete(existing.id);
+        if (room.floor && room.floor.senderId === existing.id) room.floor = null;
+        room.members.delete(existing.id);
+      }
+      assignedId = id;
+      while (roomHasId(room, assignedId) || room.members.has(assignedId)) {
         assignedId = assignedId >= 65535 ? 1 : assignedId + 1;
       }
     } else {
@@ -889,6 +929,7 @@ export function createRelayServer(options = {}) {
         blockedNames: new Set(),
         deleted: false,
         audioTurns: new Map(),
+        members: new Map(),
         peakClients: 0,
         fullRejected: 0,
         backpressureSkips: 0,
@@ -896,10 +937,17 @@ export function createRelayServer(options = {}) {
       rooms.set(roomCode, room);
     }
 
+    // Remove entradas antigas do mesmo id/ownerKey do roster antes de inserir a atual.
+    for (const [mid, m] of room.members) {
+      if (mid === assignedId || (ownerKey !== null && m.ownerKey === ownerKey)) room.members.delete(mid);
+    }
+    room.members.set(assignedId, { id: assignedId, name, ownerKey, online: true });
     conn.joined = true;
     conn.id = assignedId;
     conn.name = name;
     conn.room = room;
+    conn.ownerKey = ownerKey;
+    conn.leaving = false;
     if (room.ownerKey === null) {
       // Sala nova ou legada sem chave: quem apresenta a primeira ownerKey vira dono
       // (permite o criador recuperar canais criados antes do recurso); sem chave,
@@ -938,7 +986,7 @@ export function createRelayServer(options = {}) {
     counters.hellosAccepted += 1;
 
     sendJsonTo(conn, { t: 'welcome', v: 1, id: assignedId, room: roomCode });
-    broadcastPresence(room);
+    broadcastPresence(room, conn);
   }
 
   function roomHasId(room, id) {
@@ -948,13 +996,17 @@ export function createRelayServer(options = {}) {
     return false;
   }
 
-  function broadcastPresence(room) {
-    const peers = [];
-    for (const c of room.clients.values()) {
-      peers.push({ id: c.id, name: c.name });
+  function broadcastPresence(room, includeOfflineFor = null, removedIds = null) {
+    const onlinePeers = [];
+    const fullPeers = [];
+    for (const m of room.members.values()) {
+      if (m.online) onlinePeers.push({ id: m.id, name: m.name });
+      fullPeers.push(m.online ? { id: m.id, name: m.name } : { id: m.id, name: m.name, online: false });
     }
-    const payload = JSON.stringify({ t: 'presence', v: 1, peers, owner: room.ownerId });
+    const removed = removedIds && removedIds.length ? removedIds : null;
     for (const c of room.clients.values()) {
+      const peers = c === includeOfflineFor ? fullPeers : onlinePeers;
+      const payload = JSON.stringify({ t: 'presence', v: 1, peers, owner: room.ownerId, ...(removed ? { removed } : {}) });
       sendRaw(c, payload);
     }
   }
@@ -1165,6 +1217,13 @@ export function createRelayServer(options = {}) {
     closeAudioTurn(room, conn.id);
     room.clients.delete(conn.ws);
     if (room.deleted) return;
+    const wasLeaving = Boolean(conn.leaving);
+    if (wasLeaving) {
+      room.members.delete(conn.id);
+    } else {
+      const member = room.members.get(conn.id);
+      if (member) member.online = false;
+    }
     if (room.clients.size === 0) {
       flushRoomAudioTurns(room);
       rememberOwner(room);
@@ -1195,7 +1254,7 @@ export function createRelayServer(options = {}) {
     for (const c of room.clients.values()) {
       if (c.dmTarget === conn.id) c.dmTarget = null;
     }
-    broadcastPresence(room);
+    broadcastPresence(room, null, wasLeaving ? [conn.id] : null);
   }
 
   // ------------------------------------------------------------- heartbeat
