@@ -43,10 +43,10 @@ Verificação rápida com o servidor rodando:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
-# {"ok":true,"service":"radinho-relay","version":"1.2.6","rooms":0,"clients":0}
+# {"ok":true,"service":"radinho-relay","version":"1.2.7","rooms":0,"clients":0}
 
 curl -i http://127.0.0.1:8080/
-# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.6","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
+# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.7","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
 ```
 
 Exemplo mínimo de cliente local (salve como `cliente.mjs` dentro de `server/`
@@ -107,7 +107,7 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 
 | Rota | Método | Resposta |
 | --- | --- | --- |
-| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.6","rooms":<n>,"clients":<n>}` |
+| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.7","rooms":<n>,"clients":<n>}` |
 | `/` | `GET` (ou `HEAD`) | `200` com nome, versão, protocolo e endpoints. |
 | qualquer outra rota | — | `404` JSON `{"t":"error","code":"not_found",...}`. |
 | `/` ou `/health` com outro método | — | `405` JSON `{"t":"error","code":"method_not_allowed",...}`. |

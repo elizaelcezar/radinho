@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.6';
+export const VERSION = '1.2.7';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -43,7 +43,7 @@ const ROOM_RE = /^[0-9]{6}$/;
 // Canais com proprietário legado corrigido manualmente (código do canal -> nome).
 // O participante com esse nome recupera a propriedade ao entrar, mesmo que a
 // sala tenha outra ownerKey (ex.: canal 654321 criado pelo Elizael).
-const OWNER_NAME_OVERRIDES = Object.freeze({ '654321': 'Elizael' });
+const OWNER_NAME_OVERRIDES = Object.freeze({ '654321': 'Elizael', '287829': 'Elizael' });
 // Controles C0/C1 (\p{Cc}) e formatação Unicode (\p{Cf}: bidi, zero-width etc.).
 const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}]/gu;
 const SERVER_BUSY_MESSAGE = 'Servidor lotado; tente novamente';

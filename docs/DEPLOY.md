@@ -339,6 +339,13 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - “Último a falar” usa epoch real e formata em `America/Sao_Paulo`; relay 1.2.6
   loga `startedAt` em ISO `-03:00`; deploy Dokploy.
 
+## 4.27 Relay 1.2.7 (canal 287829 também garantido para Elizael)
+
+- `OWNER_NAME_OVERRIDES = { "654321": "Elizael", "287829": "Elizael" }`:
+  ao entrar com nome Elizael nos canais 654321 ou 287829 o relay atribui a
+  propriedade e atualiza a `ownerKey`, mesmo após reinício do celular/relay ou
+  se outro participante entrou antes. 49/49 testes; health `1.2.7`.
+
 ## 5. Segurança e operação
 
 - Relay sem gravação, sem banco e sem logs de PII; salas em memória (instância
