@@ -370,6 +370,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             channel = channel,
                             channels = state.channels.ifEmpty { listOf(channel) },
                             tapToTalk = state.tapToTalk,
+                            pttHintSeen = state.pttHintSeen,
                             onMinimize = vm::minimizeChannel,
                             onPressStart = vm::startTalking,
                             onPressEnd = vm::stopTalking,

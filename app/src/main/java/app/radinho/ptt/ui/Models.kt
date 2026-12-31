@@ -142,6 +142,8 @@ data class UiState(
     val serverUrl: String = "",
     val tapToTalk: Boolean = false,
     val uiSounds: Boolean = true,
+    /** Já falou ao menos uma vez: esconde textos instrutivos do PTT. */
+    val pttHintSeen: Boolean = false,
     val roomInput: String = "",
     /** Salas criadas/entradas pelo usuário (código + modo de criação), persistentes no aparelho. */
     val savedRooms: List<SavedRoom> = emptyList(),

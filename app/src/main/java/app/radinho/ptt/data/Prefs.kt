@@ -36,6 +36,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(KEY_SOUNDS, true)
         set(value) = prefs.edit().putBoolean(KEY_SOUNDS, value).apply()
 
+    /** Dica de uso do PTT já vista: depois da primeira fala não repete instruções. */
+    var pttHintSeen: Boolean
+        get() = prefs.getBoolean(KEY_PTT_HINT, false)
+        set(value) = prefs.edit().putBoolean(KEY_PTT_HINT, value).apply()
+
     /** Salas criadas pelo usuário (código + modo de criação; mais recentes por último, sem duplicatas). */
     var savedRooms: List<SavedRoom>
         get() = RoomBook.parse(prefs.getString(KEY_ROOMS, null))
@@ -110,6 +115,7 @@ class Prefs(context: Context) {
         private const val KEY_SERVER = "server_url"
         private const val KEY_TAP = "tap_to_talk"
         private const val KEY_SOUNDS = "ui_sounds"
+        private const val KEY_PTT_HINT = "ptt_hint_seen"
         private const val KEY_NODE = "auto_node"
         private const val KEY_ROOMS = "saved_rooms"
         private const val KEY_CONTACTS = "contacts"

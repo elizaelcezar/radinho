@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.19/Radinho-1.4.19.apk> (fixo) |
-| SHA-256 do APK | `72fa25dc2572bff82cc5bb1e598ec7c86d02e9e834e689f5a79418ebedd141a9` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.20/Radinho-1.4.20.apk> (fixo) |
+| SHA-256 do APK | `2b23887cfd19b3e56cde46cfe193e66c434f848f670ca5ecabfd8c98e2500bd2` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -300,6 +300,15 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Barra inferior da Home vira um único botão **Menu** que abre uma folha em
   lista com Buscar canais locais, Criar canal, Entrar em canal, Contatos,
   Configurações e Indicar para um amigo.
+
+## 4.23 Publicação 1.4.20 (tela do canal clean, menus sem subtítulos e dica única de PTT)
+
+- APK `1.4.20` (`versionCode 25`) assinado v2 (`CN=Radinho`), 11.933.783 bytes,
+  SHA-256 `2b23887cfd19b3e56cde46cfe193e66c434f848f670ca5ecabfd8c98e2500bd2`, release `v1.4.20` com assets `Radinho-1.4.20.apk` e
+  `Radinho-latest.apk`.
+- Tela do canal com um botão **Menu** (Copiar código, Compartilhar, Voltar, Excluir);
+  instruções de PTT só até a primeira fala (`pttHintSeen` persistente).
+- Menus da Home e do canal sem frases de apoio (só ícone + título + seta).
 
 ## 5. Segurança e operação
 

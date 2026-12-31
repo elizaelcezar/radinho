@@ -72,6 +72,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
             serverUrl = RelayConfig.effectiveServer(prefs),
             tapToTalk = prefs.tapToTalk,
             uiSounds = prefs.uiSounds,
+            pttHintSeen = prefs.pttHintSeen,
             savedRooms = prefs.savedRooms,
             contacts = prefs.contacts,
             update = UpdateUi(
@@ -846,7 +847,15 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- PTT ----------
 
+    private fun markPttHintSeen() {
+        if (!prefs.pttHintSeen) {
+            prefs.pttHintSeen = true
+            _ui.update { it.copy(pttHintSeen = true) }
+        }
+    }
+
     fun startTalking() {
+        markPttHintSeen()
         binder?.startTalking()
         SoundFeedback.play(UiSound.PTT_START)
     }
@@ -858,6 +867,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleTalking() {
+        markPttHintSeen()
         val talking = _ui.value.channel?.session?.transmitting == true
         binder?.toggleTalking()
         SoundFeedback.play(if (talking) UiSound.PTT_STOP else UiSound.PTT_START)

@@ -482,21 +482,18 @@ private fun HomeHubSheet(
             HubActionRow(
                 icon = Icons.Rounded.Search,
                 title = "Buscar canais locais",
-                subtitle = "Wi-Fi e Bluetooth por perto",
                 tint = Mint,
                 onClick = onSearchLocal,
             )
             HubActionRow(
                 icon = Icons.Rounded.Add,
                 title = "Criar canal",
-                subtitle = "Abrir um canal no modo $modeLabel",
                 tint = Orange,
                 onClick = onCreate,
             )
             HubActionRow(
                 icon = Icons.Rounded.Login,
                 title = if (roomInput.length == 6) "Entrar no canal $roomInput" else "Entrar em canal",
-                subtitle = if (hasActive) "Digitar código ou colar para entrar em outro canal" else "Digitar o código de 6 dígitos ou colar",
                 tint = Orange,
                 onClick = onEnter,
             )
@@ -504,21 +501,18 @@ private fun HomeHubSheet(
             HubActionRow(
                 icon = Icons.Rounded.People,
                 title = "Contatos",
-                subtitle = "Pessoas já vistas nos canais",
                 tint = Cream,
                 onClick = onContacts,
             )
             HubActionRow(
                 icon = Icons.Rounded.Settings,
                 title = "Configurações",
-                subtitle = "Nome, sons e atualização",
                 tint = Cream,
                 onClick = onSettings,
             )
             HubActionRow(
                 icon = Icons.Rounded.Share,
                 title = "Indicar para um amigo",
-                subtitle = "Enviar pelo WhatsApp com o link",
                 tint = Cream,
                 onClick = onShare,
             )
@@ -530,7 +524,6 @@ private fun HomeHubSheet(
 private fun HubActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    subtitle: String,
     tint: Color,
     onClick: () -> Unit,
 ) {
@@ -545,7 +538,7 @@ private fun HubActionRow(
         border = BorderStroke(1.dp, OutlineDark),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -557,23 +550,15 @@ private fun HubActionRow(
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Cream,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CreamMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = Cream,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
