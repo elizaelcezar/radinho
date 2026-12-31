@@ -253,6 +253,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Cartão do canal na Home abre ao tocar; ficam só mutar e sair na linha do título.
 - Botão Salvar dentro do campo Seu nome (trailingIcon), na mesma linha.
 
+## 4.18 Relay 1.2.1 (proprietário fixo do canal 654321 = Elizael)
+
+- `OWNER_NAME_OVERRIDES = { "654321": "Elizael" }` no relay: ao entrar no canal
+  654321 com o nome Elizael, o serviço atribui a propriedade a ele e grava a
+  `ownerKey` dele, mesmo que outra pessoa estivesse como dona; ao sair e voltar
+  continua dono.
+- Relay 1.2.1 com 44/44 testes; healthcheck `version: 1.2.1`; redeploy no Dokploy.
+
 ## 5. Segurança e operação
 
 - Relay sem gravação, sem banco e sem logs de PII; salas em memória (instância

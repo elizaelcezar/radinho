@@ -8,7 +8,7 @@ depende de aparelhos físicos.
 
 | Frente | Resultado |
 | --- | --- |
-| Servidor relay (`server/`) | **43/43 testes** de integração passando (inclui `dm`/`0x03`, isolamento de salas e proprietário `kick`/`block`/`delete`); `npm audit --omit=dev` sem vulnerabilidades; relay 1.2.0 |
+| Servidor relay (`server/`) | **44/44 testes** de integração passando (inclui `dm`/`0x03`, isolamento de salas, proprietário `kick`/`block`/`delete` e override do canal 654321 para Elizael); `npm audit --omit=dev` sem vulnerabilidades; relay 1.2.1 |
 | App Android — testes JVM | **97/97 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, proprietário, updater e contatos |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
 | App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.16 assinado v2 (`CN=Radinho`) |
