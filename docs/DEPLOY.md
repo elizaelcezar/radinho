@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.15/Radinho-1.4.15.apk> (fixo) |
-| SHA-256 do APK | `b935e8ca881910d03f998c400d69c85c24ddcb1aa4cf1b76c393eb81dd8567b0` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.16/Radinho-1.4.16.apk> (fixo) |
+| SHA-256 do APK | `fa0206a9f983ef1a88a116470b9087cc6028e6e324be4a6562c12cc25532672f` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -244,6 +244,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   `Radinho-latest.apk`.
 - `SessionState.lastSpeakerName`/`lastSpokeAt` registram o último turno (local ou
   remoto) e Home + tela do canal exibem “Último a falar: Nome às HH:mm”.
+
+## 4.17 Publicação 1.4.16 (cartão do canal clicável e Salvar nome inline)
+
+- APK `1.4.16` (`versionCode 21`) assinado v2 (`CN=Radinho`), 11.933.739 bytes,
+  SHA-256 `fa0206a9f983ef1a88a116470b9087cc6028e6e324be4a6562c12cc25532672f`, release `v1.4.16` com assets `Radinho-1.4.16.apk` e
+  `Radinho-latest.apk`.
+- Cartão do canal na Home abre ao tocar; ficam só mutar e sair na linha do título.
+- Botão Salvar dentro do campo Seu nome (trailingIcon), na mesma linha.
 
 ## 5. Segurança e operação
 

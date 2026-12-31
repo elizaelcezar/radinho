@@ -52,7 +52,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -697,6 +696,8 @@ private fun ActiveRoomCard(
             .clip(shape)
             .background(cardBrush)
             .border(if (speakingNow) 2.dp else if (isFocused) 1.5.dp else 1.dp, borderColor, shape)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = if (isFocused) "Voltar ao canal $title" else "Abrir canal $title" }
             .padding(14.dp),
     ) {
         Column {
@@ -765,15 +766,6 @@ private fun ActiveRoomCard(
                     onClick = onAskEnd,
                     background = Surface2,
                     tint = ErrorRed,
-                    size = 38.dp,
-                )
-                Spacer(Modifier.width(6.dp))
-                IconActionButton(
-                    icon = Icons.Rounded.Login,
-                    contentDescription = if (isFocused) "Voltar ao canal" else "Abrir canal",
-                    onClick = onOpen,
-                    background = Orange,
-                    tint = Color(0xFF1B0E04),
                     size = 38.dp,
                 )
             }

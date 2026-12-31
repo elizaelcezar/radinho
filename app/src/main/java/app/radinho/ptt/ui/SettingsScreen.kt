@@ -138,6 +138,9 @@ fun SettingsScreen(
             Spacer(Modifier.height(sectionGap))
             CompactLabel("Seu nome")
             Spacer(Modifier.height(gap))
+            val cleanName = nameDraft.trim()
+            val hasNameChanges = cleanName != state.name
+            val canSaveName = cleanName.isNotEmpty() && hasNameChanges
             OutlinedTextField(
                 value = nameDraft,
                 onValueChange = {
@@ -149,49 +152,48 @@ fun SettingsScreen(
                 placeholder = { Text("Seu nome (aparece nas conversas)") },
                 shape = RoundedCornerShape(16.dp),
                 colors = fieldColors,
+                trailingIcon = {
+                    TextButton(
+                        onClick = {
+                            onNameChange(cleanName)
+                            nameSavedTick = true
+                        },
+                        enabled = canSaveName,
+                        modifier = Modifier.heightIn(min = 38.dp),
+                    ) {
+                        Text(
+                            text = "Salvar",
+                            color = if (canSaveName) Orange else CreamMuted,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
-                    val clean = nameDraft.trim()
-                    if (clean.isNotEmpty() && clean != state.name) {
-                        onNameChange(clean)
+                    if (canSaveName) {
+                        onNameChange(cleanName)
                         nameSavedTick = true
                     }
                 }),
             )
             Spacer(Modifier.height(gap))
-            val cleanName = nameDraft.trim()
-            val hasNameChanges = cleanName != state.name
-            Row(
+            Text(
+                text = when {
+                    hasNameChanges && cleanName.isEmpty() -> "Digite um nome"
+                    hasNameChanges -> "Alteração não salva"
+                    state.name.isNotBlank() -> if (nameSavedTick) "Nome salvo ✓" else "Salvo: ${state.name}"
+                    else -> "Defina seu nome"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
+                    hasNameChanges -> Orange
+                    state.name.isNotBlank() -> Mint
+                    else -> CreamMuted
+                },
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = when {
-                        hasNameChanges && cleanName.isEmpty() -> "Digite um nome"
-                        hasNameChanges -> "Alteração não salva"
-                        state.name.isNotBlank() -> if (nameSavedTick) "Nome salvo ✓" else "Salvo: ${state.name}"
-                        else -> "Defina seu nome"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        hasNameChanges -> Orange
-                        state.name.isNotBlank() -> Mint
-                        else -> CreamMuted
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                CompactButton(
-                    text = "Salvar nome",
-                    onClick = {
-                        onNameChange(cleanName)
-                        nameSavedTick = true
-                    },
-                    enabled = cleanName.isNotEmpty() && hasNameChanges,
-                    primary = true,
-                )
-            }
+            )
 
             Spacer(Modifier.height(sectionGap))
             CompactLabel("Fala e sons")

@@ -132,10 +132,11 @@ reconexão breve e explícita (“Trocando para…”).
   guardada no aparelho e o cartão **“Nova versão disponível”** continua na Home
   mesmo offline ou se a consulta ao GitHub falhar (rate limit/rede); só some
   depois de instalar a versão nova ou quando não há release mais recente.
-- **Cartão do canal compacto**: **Silenciar**, **Sair** (ícone de porta
-  saindo, vermelho) e **Abrir/Voltar** (ícone de entrar, laranja) ficam na
-  mesma linha do título, ao lado do ícone de som; os botões grandes
-  “Encerrar/Abrir canal” embaixo foram removidos.
+- **Salvar nome inline**: o botão **Salvar** fica dentro do campo “Seu
+  nome”, na mesma linha, em vez de abaixo do campo.
+- **Cartão do canal compacto**: tocar no cartão **entra no canal**; na linha do
+  título ficam só os ícones de **Silenciar** e **Sair** (porta saindo,
+  vermelho). Os botões grandes “Encerrar/Abrir canal” foram removidos.
 - **Barra inferior da Home**: **Contatos** e **Configurações** saíram do topo
   e ficaram na barra inferior, junto com **Criar canal**/**Entrar** (ou
   **Buscar canais**/**Abrir** nos modos locais), ao alcance do polegar.
@@ -268,16 +269,16 @@ reconexão breve e explícita (“Trocando para…”).
 
 - **Link estável (sempre a última versão):**
   <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk>
-- **Download desta versão:** [Radinho-1.4.15.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.15/Radinho-1.4.15.apk)
-  (também disponível em `/workspace/Radinho-1.4.15.apk` neste ambiente e em
+- **Download desta versão:** [Radinho-1.4.16.apk](https://github.com/elizaelcezar/radinho/releases/download/v1.4.16/Radinho-1.4.16.apk)
+  (também disponível em `/workspace/Radinho-1.4.16.apk` neste ambiente e em
   `app/build/outputs/apk/release/app-release.apk` após o build).
-- SHA-256 do APK final: `b935e8ca881910d03f998c400d69c85c24ddcb1aa4cf1b76c393eb81dd8567b0`.
+- SHA-256 do APK final: `fa0206a9f983ef1a88a116470b9087cc6028e6e324be4a6562c12cc25532672f`.
 - **Servidor padrão já embutido:** `wss://radinho.168.138.247.146.sslip.io/ws`
   (HTTPS/WSS público com TLS Let's Encrypt, publicado no Dokploy; healthcheck
   `https://radinho.168.138.247.146.sslip.io/health`). Internet e Automático
   remoto funcionam sem configurar nada: basta combinar o código de 6 dígitos.
 - Requisitos: **Android 8.0+ (API 26)**; `targetSdk 35`.
-- Pacote: `app.radinho.ptt` · versão `1.4.15` (versionCode 20) · assinatura v2
+- Pacote: `app.radinho.ptt` · versão `1.4.16` (versionCode 21) · assinatura v2
   (`CN=Radinho`).
 - Permissões: microfone, notificações (Android 13+), Bluetooth (modos
   Bluetooth/Automático), internet/Wi‑Fi, multicast Wi‑Fi, serviço em primeiro
@@ -285,7 +286,7 @@ reconexão breve e explícita (“Trocando para…”).
 
 Para instalar manualmente: copie o APK para o celular e abra (permita
 “instalar apps desconhecidos” para o gerenciador de arquivos), ou use
-`adb install Radinho-1.4.15.apk`.
+`adb install Radinho-1.4.16.apk`.
 
 ## Como usar
 
