@@ -346,7 +346,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.7');
+  assert.equal(pkg.version, '1.2.8');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -374,7 +374,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.7',
+    version: '1.2.8',
     rooms: 0,
     clients: 0,
   });
@@ -383,7 +383,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.7');
+  assert.equal(root.json.version, '1.2.8');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -527,7 +527,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.7',
+    version: '1.2.8',
     rooms: 1,
     clients: 1,
   });
@@ -971,7 +971,7 @@ test('maxPendingHellos=1: limita conexões sem hello com 503 server_busy e liber
 });
 
 test('maxRooms=1: sala nova falha com server_busy (1008); sala existente aceita e vaga é liberada', async (t) => {
-  const ctx = await startRelay(t, { maxRooms: 1 });
+  const ctx = await startRelay(t, { maxRooms: 1, emptyRoomTtlMs: 0 });
   const a = await ctx.connect();
   await helloOk(a, '626262', 1, 'Ana');
   await waitPresence(a, [{ id: 1, name: 'Ana' }], 1);
@@ -1386,7 +1386,7 @@ test('ping/pong JSON, hello repetido e mensagens desconhecidas/inválidas após 
 });
 
 test('limpeza: sala vazia removida na hora e /health reflete desconexões (inclusive abruptas)', async (t) => {
-  const ctx = await startRelay(t);
+  const ctx = await startRelay(t, { emptyRoomTtlMs: 0 });
   const room = '171717';
   const a = await ctx.connect();
   const b = await ctx.connect();

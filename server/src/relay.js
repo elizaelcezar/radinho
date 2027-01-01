@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.7';
+export const VERSION = '1.2.8';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -23,6 +23,7 @@ export const DEFAULTS = Object.freeze({
   maxConnections: 500,
   maxRooms: 500,
   maxClientsPerRoom: 16,
+  emptyRoomTtlMs: 120000,
   maxPendingHellos: 100,
 });
 
@@ -159,6 +160,7 @@ const defaultLogger = {
  * @param {number} [options.maxRooms=500] salas simultâneas
  * @param {number} [options.maxPendingHellos=100] conexões WS ainda sem hello
  * @param {number} [options.maxClientsPerRoom=16] participantes por sala
+ * @param {number} [options.emptyRoomTtlMs=120000] tempo que uma sala vazia fica reservada
  * @param {{info?:Function,warn?:Function,error?:Function}|null} [options.logger]
  */
 export function createRelayServer(options = {}) {
@@ -173,6 +175,7 @@ export function createRelayServer(options = {}) {
   const maxRooms = options.maxRooms ?? DEFAULTS.maxRooms;
   const maxPendingHellos = options.maxPendingHellos ?? DEFAULTS.maxPendingHellos;
   const maxClientsPerRoom = options.maxClientsPerRoom ?? DEFAULT_MAX_CLIENTS_PER_ROOM;
+  const emptyRoomTtlMs = options.emptyRoomTtlMs ?? DEFAULTS.emptyRoomTtlMs;
   const audioBackpressureBytes =
     options.audioBackpressureBytes ?? DEFAULT_AUDIO_BACKPRESSURE_BYTES;
   const logger = options.logger === undefined ? defaultLogger : options.logger;
@@ -201,6 +204,9 @@ export function createRelayServer(options = {}) {
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new TypeError('port deve ser um inteiro entre 0 e 65535');
+  }
+  if (!Number.isFinite(emptyRoomTtlMs) || emptyRoomTtlMs < 0) {
+    throw new TypeError('emptyRoomTtlMs deve ser um número >= 0');
   }
   if (!Number.isFinite(audioBackpressureBytes) || audioBackpressureBytes < 0) {
     throw new TypeError('audioBackpressureBytes deve ser um número >= 0');
@@ -804,6 +810,7 @@ export function createRelayServer(options = {}) {
 
   function deleteRoom(room) {
     if (room.deleted) return;
+    if (room.emptyTimer) { clearTimeout(room.emptyTimer); room.emptyTimer = null; }
     flushRoomAudioTurns(room);
     room.deleted = true;
     ownerTombstones.delete(room.code);
@@ -870,6 +877,7 @@ export function createRelayServer(options = {}) {
       : null;
 
     let room = rooms.get(roomCode);
+    if (room && room.emptyTimer) { clearTimeout(room.emptyTimer); room.emptyTimer = null; }
     if (room && (room.blockedIds.has(id) || room.blockedNames.has(name))) {
       fail(conn, 'blocked', 'Você foi bloqueado neste canal pelo proprietário');
       return;
@@ -916,7 +924,7 @@ export function createRelayServer(options = {}) {
             room.clients.delete(c.ws);
             c.joined = false;
             c.room = null;
-            try { c.ws.close(1000, 'replaced'); } catch { /* ignore */ }
+            fail(c, 'replaced', 'Você entrou em outra conexão neste canal');
           }
         }
         room.audioTurns.delete(existing.id);
@@ -1237,7 +1245,15 @@ export function createRelayServer(options = {}) {
     if (room.clients.size === 0) {
       flushRoomAudioTurns(room);
       rememberOwner(room);
-      rooms.delete(room.code);
+      if (emptyRoomTtlMs <= 0) {
+        rooms.delete(room.code);
+      } else {
+        if (room.emptyTimer) clearTimeout(room.emptyTimer);
+        room.emptyTimer = setTimeout(() => {
+          if (room.clients.size === 0) rooms.delete(room.code);
+        }, emptyRoomTtlMs);
+        room.emptyTimer.unref?.();
+      }
       return;
     }
     if (room.ownerId === conn.id) {
@@ -1409,6 +1425,9 @@ export function createRelayServer(options = {}) {
         wss.close();
       } catch {
         /* ignore */
+      }
+      for (const room of rooms.values()) {
+        if (room.emptyTimer) clearTimeout(room.emptyTimer);
       }
       rooms.clear();
       emit('info', { event: 'shutdown', ...stats() });
