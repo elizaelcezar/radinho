@@ -346,7 +346,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.3.0');
+  assert.equal(pkg.version, '1.3.1');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -374,7 +374,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.3.0',
+    version: '1.3.1',
     rooms: 0,
     clients: 0,
   });
@@ -383,7 +383,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.3.0');
+  assert.equal(root.json.version, '1.3.1');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -527,7 +527,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.3.0',
+    version: '1.3.1',
     rooms: 1,
     clients: 1,
   });
@@ -2116,4 +2116,22 @@ test('persistência: sala, roster e proprietário sobrevivem a reinício do rela
   const misa = pc.peers.find((p) => p.name === 'Misa');
   assert.ok(misa);
   assert.equal(misa.online, false);
+});
+
+
+test('admin: lista salas e garante proprietário por nome com token', async (t) => {
+  const ctx = await startRelay(t, { adminToken: 'segredo-admin' });
+  const a = await ctx.connect();
+  await a.sendJson({ t: 'hello', v: 1, room: '654321', id: 1, name: 'Elizael', ownerKey: 'elizael1234567890abcd' });
+  await a.waitJson((m) => m.t === 'welcome');
+  const b = await ctx.connect();
+  await helloOk(b, '654321', 2, 'Outro');
+  const noAuth = await fetch(`${ctx.base}/admin/rooms`);
+  assert.equal(noAuth.status, 404);
+  const list = await fetch(`${ctx.base}/admin/rooms`, { headers: { 'x-admin-key': 'segredo-admin' } });
+  const json = await list.json();
+  const room = json.rooms.find((r) => r.code === '654321');
+  assert.equal(room.ownerName, 'Elizael');
+  const claim = await fetch(`${ctx.base}/admin/claim`, { method: 'POST', headers: { 'x-admin-key': 'segredo-admin', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Elizael' }) });
+  assert.equal(claim.status, 200);
 });

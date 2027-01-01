@@ -10,7 +10,7 @@ import { dirname } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -182,6 +182,7 @@ export function createRelayServer(options = {}) {
   const emptyRoomTtlMs = options.emptyRoomTtlMs ?? DEFAULTS.emptyRoomTtlMs;
   const keepEmptyRooms = options.keepEmptyRooms ?? DEFAULTS.keepEmptyRooms;
   const stateFile = options.stateFile ?? process.env.RADINHO_STATE_FILE ?? '';
+  const adminToken = options.adminToken ?? process.env.RADINHO_ADMIN_TOKEN ?? '';
   const audioBackpressureBytes =
     options.audioBackpressureBytes ?? DEFAULT_AUDIO_BACKPRESSURE_BYTES;
   const logger = options.logger === undefined ? defaultLogger : options.logger;
@@ -346,25 +347,25 @@ export function createRelayServer(options = {}) {
   // --------------------------------------------------------------------- HTTP
 
   const server = http.createServer((req, res) => {
-    try {
-      handleHttp(req, res);
-    } catch (err) {
-      counters.handlerErrors += 1;
-      emit('error', { event: 'http_handler_error', name: err?.name ?? 'Error' });
-      try {
-        if (!res.headersSent) {
-          sendJson(res, 500, { t: 'error', code: 'internal_error', message: 'Erro interno' });
-        } else {
-          res.destroy();
-        }
-      } catch {
+    Promise.resolve()
+      .then(() => handleHttp(req, res))
+      .catch((err) => {
+        counters.handlerErrors += 1;
+        emit('error', { event: 'http_handler_error', name: err?.name ?? 'Error' });
         try {
-          res.destroy();
+          if (!res.headersSent) {
+            sendJson(res, 500, { t: 'error', code: 'internal_error', message: 'Erro interno' });
+          } else {
+            res.destroy();
+          }
         } catch {
-          /* ignore */
+          try {
+            res.destroy();
+          } catch {
+            /* ignore */
+          }
         }
-      }
-    }
+      });
   });
 
   // Extrai o caminho de um request-target de origem (/caminho?query), sem
@@ -375,14 +376,14 @@ export function createRelayServer(options = {}) {
     return q === -1 ? rawUrl : rawUrl.slice(0, q);
   }
 
-  function handleHttp(req, res) {
+  async function handleHttp(req, res) {
     const pathname = pathnameOf(req.url);
-    const known = pathname === '/' || pathname === '/health' || pathname === '/baixar' || pathname === '/radinho-icon.png';
+    const known = pathname === '/' || pathname === '/health' || pathname === '/baixar' || pathname === '/radinho-icon.png' || pathname === '/admin/rooms' || pathname === '/admin/claim';
     if (!known) {
       sendJson(res, 404, { t: 'error', code: 'not_found', message: 'Rota não encontrada' });
       return;
     }
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !(pathname === '/admin/claim' && req.method === 'POST')) {
       sendJson(
         res,
         405,
@@ -420,6 +421,61 @@ export function createRelayServer(options = {}) {
         'Content-Length': RADINHO_ICON_PNG.length,
       });
       res.end(req.method === 'HEAD' ? undefined : RADINHO_ICON_PNG);
+      return;
+    }
+    if (pathname === '/admin/rooms' || pathname === '/admin/claim') {
+      if (!adminToken || req.headers['x-admin-key'] !== adminToken) {
+        sendJson(res, 404, { t: 'error', code: 'not_found', message: 'Rota não encontrada' });
+        return;
+      }
+      if (pathname === '/admin/rooms' && req.method === 'GET') {
+        const out = [];
+        for (const room of rooms.values()) {
+          const ownerMember = room.ownerKey
+            ? [...room.members.values()].find((m) => m.ownerKey === room.ownerKey) ?? null
+            : null;
+          out.push({
+            code: room.code,
+            ownerName: ownerMember?.name ?? null,
+            ownerKeySet: Boolean(room.ownerKey),
+            clients: room.clients.size,
+            members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, online: m.online, hasKey: Boolean(m.ownerKey), isOwner: room.ownerKey !== null && m.ownerKey === room.ownerKey })),
+          });
+        }
+        sendJson(res, 200, { rooms: out });
+        return;
+      }
+      if (pathname === '/admin/claim' && req.method === 'POST') {
+        const body = await new Promise((resolve) => {
+          let b = '';
+          req.on('data', (chunk) => { b += chunk; if (b.length > 4096) req.destroy(); });
+          req.on('end', () => resolve(b));
+          req.on('error', () => resolve(''));
+        });
+        let payload = {};
+        try { payload = JSON.parse(body || '{}'); } catch { payload = {}; }
+        const wantedName = String(payload.name ?? '').trim().toLowerCase();
+        const roomCode = typeof payload.room === 'string' ? payload.room : null;
+        const changed = [];
+        if (wantedName) {
+          for (const room of rooms.values()) {
+            if (roomCode && room.code !== roomCode) continue;
+            const member = [...room.members.values()].find((m) => m.name.toLowerCase() === wantedName && m.ownerKey !== null);
+            if (!member) continue;
+            if (room.ownerKey !== member.ownerKey || (room.ownerId !== null && room.ownerId !== member.id)) {
+              room.ownerKey = member.ownerKey;
+              const online = [...room.clients.values()].find((c) => c.ownerKey === member.ownerKey);
+              room.ownerId = online ? online.id : null;
+              changed.push(room.code);
+              broadcastPresence(room);
+            }
+          }
+          if (changed.length) persistState();
+        }
+        sendJson(res, 200, { changed });
+        return;
+      }
+      sendJson(res, 405, { t: 'error', code: 'method_not_allowed', message: 'Use GET/POST' });
       return;
     }
     sendJson(res, 200, ROOT_DOC);
