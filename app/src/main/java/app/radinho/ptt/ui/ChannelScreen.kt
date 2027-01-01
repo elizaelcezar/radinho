@@ -121,6 +121,7 @@ import app.radinho.ptt.ui.components.PrimaryButton
 import app.radinho.ptt.ui.components.radinhoBackground
 import app.radinho.ptt.ui.components.SecondaryButton
 import app.radinho.ptt.ui.components.SectionLabel
+import app.radinho.ptt.ui.components.modeIcon
 import app.radinho.ptt.ui.theme.Bg
 import app.radinho.ptt.ui.theme.Cream
 import app.radinho.ptt.ui.theme.CreamMuted
@@ -160,6 +161,7 @@ fun ChannelScreen(
     onBlockPeer: (Int) -> Unit,
     onDeleteRoom: () -> Unit,
     onSelectChannel: (String) -> Unit,
+    onChangeConnection: (Mode) -> Unit,
     onCopy: (text: String, message: String) -> Unit,
 ) {
     val session = channel.session
@@ -378,6 +380,10 @@ fun ChannelScreen(
                 showHub = false
                 onMinimize()
             },
+            onChangeConnection = { mode ->
+                showHub = false
+                onChangeConnection(mode)
+            },
             onDelete = {
                 showHub = false
                 ownerConfirm = OwnerConfirmState(
@@ -424,6 +430,7 @@ private fun ChannelHubSheet(
     onCopy: (String, String) -> Unit,
     onShare: () -> Unit,
     onMinimize: () -> Unit,
+    onChangeConnection: (Mode) -> Unit,
     onDelete: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -472,6 +479,28 @@ private fun ChannelHubSheet(
                     onClick = { onCopy(copyText, if (copyDescription.contains("endereço")) "Endereço copiado" else "Código copiado") },
                 )
             }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Tipo de conexão",
+                style = MaterialTheme.typography.labelMedium,
+                color = Orange,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            )
+            listOf(
+                Mode.AUTO to "Automático (melhor conexão)",
+                Mode.INTERNET to "Internet",
+                Mode.WIFI to "Wi-Fi local",
+                Mode.BLUETOOTH to "Bluetooth",
+            ).forEach { (m, label) ->
+                ChannelHubRow(
+                    icon = modeIcon(m),
+                    title = if (channel.mode == m) "$label ✓" else label,
+                    tint = if (channel.mode == m) Orange else Cream,
+                    onClick = { onChangeConnection(m) },
+                )
+            }
+            Spacer(Modifier.height(2.dp))
             ChannelHubRow(
                 icon = Icons.Rounded.ArrowBack,
                 title = "Voltar",

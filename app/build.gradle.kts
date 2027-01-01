@@ -36,8 +36,8 @@ android {
         applicationId = "app.radinho.ptt"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.4.24"
+        versionCode = 31
+        versionName = "1.4.26"
         buildConfigField("String", "DEFAULT_RELAY_URL", "\"$escapedDefaultRelayUrl\"")
     }
 

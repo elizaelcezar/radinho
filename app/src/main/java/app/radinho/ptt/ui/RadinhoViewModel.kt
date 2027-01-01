@@ -731,6 +731,38 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         launchChannel { RadioService.startInternet(it, room, normalized, name, ownerKey) }
     }
 
+    /** Troca o tipo de conexão do canal atual (Internet/Automático/Wi-Fi/Bluetooth). */
+    fun changeChannelConnection(mode: Mode) {
+        val ui = _ui.value
+        val ch = ui.channel ?: return
+        if (ch.mode == mode) return
+        val room = ch.room
+        if (room != null) {
+            val updated = ui.savedRooms.map { if (it.code == room) it.copy(mode = mode) else it }
+                .let { list -> if (list.any { it.code == room }) list else list + SavedRoom(room, mode) }
+            prefs.savedRooms = updated
+            _ui.update { it.copy(savedRooms = updated) }
+        }
+        leaveChannel(ch.key)
+        if (room != null) {
+            _ui.update { it.copy(mode = mode, roomInput = room) }
+            when (mode) {
+                Mode.INTERNET -> launchInternet(room)
+                Mode.AUTO -> launchAuto(room)
+                Mode.WIFI -> { _ui.update { it.copy(mode = Mode.WIFI) }; startWifiHost() }
+                Mode.BLUETOOTH -> { _ui.update { it.copy(mode = Mode.BLUETOOTH) }; startBluetoothHost() }
+            }
+        } else {
+            _ui.update { it.copy(mode = mode) }
+            when (mode) {
+                Mode.INTERNET -> showEvent("Canal local sem código: entre por um código Internet.")
+                Mode.AUTO -> showEvent("Canal local sem código: use Automático com um código.")
+                Mode.WIFI -> startWifiHost()
+                Mode.BLUETOOTH -> startBluetoothHost()
+            }
+        }
+    }
+
     fun startWifiHost() {
         val name = effectiveName()
         launchChannel { RadioService.startWifiHost(it, name) }

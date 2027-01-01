@@ -311,10 +311,10 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                 startAutoChannel(code)
             }
             Mode.INTERNET -> withName {
-                withChannelPermissions {
-                    vm.createRoom(Mode.INTERNET)
-                    vm.startInternetChannel()
-                }
+                // Criar canal já em Automático: escolhe sozinho Wi-Fi local/Bluetooth
+                // quando estiver perto e cai para Internet se precisar.
+                val code = vm.createRoom(Mode.AUTO)
+                startAutoChannel(code)
             }
             Mode.WIFI -> withName { withChannelPermissions { vm.startWifiHost() } }
             Mode.BLUETOOTH -> withName {
@@ -399,6 +399,15 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                             onBlockPeer = vm::blockPeer,
                             onDeleteRoom = vm::deleteRoom,
                             onSelectChannel = vm::selectActiveChannel,
+                            onChangeConnection = { mode ->
+                                when (mode) {
+                                    Mode.WIFI -> withChannelPermissions { vm.changeChannelConnection(mode) }
+                                    Mode.BLUETOOTH -> withName {
+                                        withBluetooth { withChannelPermissions { vm.changeChannelConnection(mode) } }
+                                    }
+                                    else -> vm.changeChannelConnection(mode)
+                                }
+                            },
                             onCopy = { text, message ->
                                 copyToClipboard(context, text, "Radinho")
                                 vm.showEvent(message)

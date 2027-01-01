@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.24/Radinho-1.4.24.apk> (fixo) |
-| SHA-256 do APK | `d6938e0ca5064b0bb78b29a218d94c2e0cbe5b072b2d8bf1c39af8eeb0a24e3e` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.26/Radinho-1.4.26.apk> (fixo) |
+| SHA-256 do APK | `203ae0c8b0fd58f2a64a25d2bb47890893ab0ebf372303586d7ba2b8d037bacb` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -353,6 +353,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   `Radinho-latest.apk`.
 - App sem sons de join/leave/roger beep durante reconexão/queda.
 - Relay 1.2.8: sala vazia reservada 120 s; conexão substituída recebe `replaced`.
+
+## 4.29 Publicação 1.4.26 (tipo de conexão por canal e Automático padrão)
+
+- APK `1.4.26` (`versionCode 31`) assinado v2 (`CN=Radinho`), 11934263 bytes,
+  SHA-256 `203ae0c8b0fd58f2a64a25d2bb47890893ab0ebf372303586d7ba2b8d037bacb`, release `v1.4.26` com assets `Radinho-1.4.26.apk` e
+  `Radinho-latest.apk`.
+- Menu do canal: Tipo de conexão (Automático melhor conexão, Internet, Wi-Fi local, Bluetooth);
+  criar canal já nasce em Automático.
 
 ## 5. Segurança e operação
 
