@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.4.28
+# Testes e QA — Radinho 1.4.29
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -11,7 +11,7 @@ depende de aparelhos físicos.
 | Servidor relay (`server/`) | **50/50 testes** de integração passando (persistência em arquivo/volume incluída); relay 1.3.0 |
 | App Android — testes JVM | **97/97 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, proprietário, updater e contatos |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
-| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.28 assinado v2 (`CN=Radinho`) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.29 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -163,10 +163,10 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
   `/workspace/Radinho-1.4.20.apk`) — **11.933.783 bytes**, SHA-256
   `2b23887cfd19b3e56cde46cfe193e66c434f848f670ca5ecabfd8c98e2500bd2`
 - **APK 1.4.21:** `app/build/outputs/apk/release/app-release.apk` (cópia em
-  `/workspace/Radinho-1.4.21.apk`) — **11.934.263 bytes**, SHA-256
+  `/workspace/Radinho-1.4.21.apk`) — **11934263 bytes**, SHA-256
   `3fd4e5e29155c7d17dca0ad3632c3242f8b3ca85b0d826783eff0cb9df536fd2`
 - **APK 1.4.22:** `app/build/outputs/apk/release/app-release.apk` (cópia em
-  `/workspace/Radinho-1.4.22.apk`) — **11.934.263 bytes**, SHA-256
+  `/workspace/Radinho-1.4.22.apk`) — **11934263 bytes**, SHA-256
   `81ac24f80373addda5ef078cb6f3d2a1fa93e60736dccdd19767754a6dfc306c`
 - **APK 1.4.23:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.23.apk`) — **11934263 bytes**, SHA-256
@@ -174,7 +174,7 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 33, versionName 1.4.28, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 34, versionName 1.4.29, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -630,7 +630,7 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.4.28` com os assets `Radinho-1.4.28.apk` e `Radinho-latest.apk`
+  release `v1.4.29` com os assets `Radinho-1.4.29.apk` e `Radinho-latest.apk`
   (link estável: <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk>)
   e releases anteriores preservadas.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em

@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.28/Radinho-1.4.28.apk> (fixo) |
-| SHA-256 do APK | `b0b18820fa9d548f7708f874aa9a347cf6ab19b958444458a7200cd427352115` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.29/Radinho-1.4.29.apk> (fixo) |
+| SHA-256 do APK | `72e406e9d16d6e3377a4a94af3f01df02281ec5e1644c80cb79551112cc799b1` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -373,7 +373,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.31 Publicação 1.4.28 (sem sons de entrar/sair, textos claros e Home leve)
 
 - APK `1.4.28` (`versionCode 33`) assinado v2 (`CN=Radinho`), 11934263 bytes,
-  SHA-256 `b0b18820fa9d548f7708f874aa9a347cf6ab19b958444458a7200cd427352115`, release `v1.4.28` com assets `Radinho-1.4.28.apk` e
+  SHA-256 `72e406e9d16d6e3377a4a94af3f01df02281ec5e1644c80cb79551112cc799b1`, release `v1.4.29` com assets `Radinho-1.4.29.apk` e
   `Radinho-latest.apk`.
 - Remove bipes PEER_JOIN/PEER_LEAVE; “Só você no canal”/“Aguardando alguém voltar”;
   pulso dos cartões só com fala ativa.
