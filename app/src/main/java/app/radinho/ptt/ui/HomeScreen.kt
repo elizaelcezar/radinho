@@ -160,6 +160,9 @@ fun HomeScreen(
     var showHub by remember { mutableStateOf(false) }
     var confirmEndKey by remember { mutableStateOf<String?>(null) }
     val hasActive = state.channels.isNotEmpty()
+    // Histórico mostra só canais em que não estou ativo agora (ao sair, voltam a aparecer).
+    val activeRoomCodes = state.channels.mapNotNull { it.room }.toSet()
+    val historyRooms = state.savedRooms.filterNot { it.code in activeRoomCodes }
     val effectiveMode = if (state.online) Mode.INTERNET else state.mode.takeIf { it != Mode.INTERNET } ?: Mode.AUTO
     val complete = state.roomInput.length == 6
     val partial = state.roomInput.isNotEmpty() && !complete
@@ -245,10 +248,10 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (state.savedRooms.isNotEmpty()) {
+            if (historyRooms.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 ChannelHistorySection(
-                    rooms = state.savedRooms,
+                    rooms = historyRooms,
                     onSelectRoom = { code ->
                         onSelectRoom(code)
                         addingRoom = true
@@ -358,9 +361,9 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(10.dp))
             }
-            if (state.savedRooms.isNotEmpty()) {
+            if (historyRooms.isNotEmpty()) {
                 ChannelHistorySection(
-                    rooms = state.savedRooms,
+                    rooms = historyRooms,
                     onSelectRoom = { code ->
                         onSelectRoom(code)
                         addingRoom = true
