@@ -14,7 +14,7 @@ data class SavedRoom(val code: String, val mode: Mode) {
 
 /** Serialização e regras puras da lista de salas (sem dependência de Android). */
 object RoomBook {
-    const val MAX = 8
+    const val MAX = 16
     private const val SEP = ','
     private const val MODE_SEP = ':'
 
@@ -51,6 +51,13 @@ object RoomBook {
         if (rooms.any { it.code == room.code }) return rooms
         return (rooms + room).distinctBy { it.code }.takeLast(MAX)
     }
+
+    /** Junta duas listas preservando o modo original das salas já salvas. */
+    fun merge(rooms: List<SavedRoom>, extra: List<SavedRoom>): List<SavedRoom> =
+        extra.fold(rooms) { acc, room -> add(acc, room) }
+
+    fun remove(rooms: List<SavedRoom>, code: String?): List<SavedRoom> =
+        if (code == null) rooms else rooms.filterNot { it.code == code }
 
     fun find(rooms: List<SavedRoom>, code: String?): SavedRoom? =
         code?.let { c -> rooms.firstOrNull { it.code == c } }

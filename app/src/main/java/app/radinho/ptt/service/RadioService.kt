@@ -121,7 +121,7 @@ class RadioService : Service() {
         fun updateName(name: String) = this@RadioService.updateName(name)
         fun kickPeer(peerId: Int) = this@RadioService.kickPeer(peerId)
         fun blockPeer(peerId: Int) = this@RadioService.blockPeer(peerId)
-        fun deleteRoom() = this@RadioService.deleteRoom()
+        fun deleteRoom(key: String? = null) = this@RadioService.deleteRoom(key)
         fun leaveChannel(key: String? = null) = this@RadioService.leaveChannel(key)
         fun selectChannel(key: String?) = this@RadioService.selectChannel(key)
         fun setRoomMuted(key: String, muted: Boolean) = this@RadioService.setRoomMuted(key, muted)
@@ -227,8 +227,11 @@ class RadioService : Service() {
         focusedSlot()?.session?.blockPeer(peerId)
     }
 
-    fun deleteRoom() {
-        focusedSlot()?.session?.deleteRoom()
+    fun deleteRoom(key: String? = null) {
+        val slot = key?.let { slots[it] } ?: focusedSlot() ?: return
+        runCatching { slot.session?.deleteRoom() }
+        runCatching { slot.autoController?.deleteRoom() }
+        endSlotLocally(slot.key)
     }
 
     fun selectChannel(key: String?) {
@@ -258,10 +261,16 @@ class RadioService : Service() {
 
     fun leaveChannel(key: String? = null) {
         val target = key ?: focusedKey ?: return
-        val slot = slots.remove(target) ?: return
-        mutedKeys.remove(target)
+        val slot = slots[target] ?: return
         runCatching { slot.session?.leave() }
         runCatching { slot.autoController?.leave() }
+        endSlotLocally(target)
+    }
+
+    /** Remove a sala do serviço e atualiza o estado (sem enviar leave ao servidor). */
+    private fun endSlotLocally(target: String) {
+        val slot = slots.remove(target) ?: return
+        mutedKeys.remove(target)
         cleanupSlot(slot)
         if (slots.isEmpty()) {
             focusedKey = null

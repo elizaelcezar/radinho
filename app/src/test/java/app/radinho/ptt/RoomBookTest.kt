@@ -34,6 +34,28 @@ class RoomBookTest {
     }
 
     @Test
+    fun mergeMigratesLegacyActiveRoomsWithoutDuplicatesAndKeepsMode() {
+        val saved = listOf(SavedRoom("123456", Mode.INTERNET))
+        val legacy = listOf(
+            SavedRoom("123456", Mode.AUTO),
+            SavedRoom("654321", Mode.AUTO),
+            SavedRoom("654321", Mode.INTERNET),
+        )
+        val merged = RoomBook.merge(saved, legacy)
+        assertEquals(
+            listOf(SavedRoom("123456", Mode.INTERNET), SavedRoom("654321", Mode.AUTO)),
+            merged,
+        )
+    }
+
+    @Test
+    fun removeDropsOnlyTheDeletedChannel() {
+        val rooms = listOf(SavedRoom("123456", Mode.AUTO), SavedRoom("654321", Mode.INTERNET))
+        assertEquals(listOf(SavedRoom("654321", Mode.INTERNET)), RoomBook.remove(rooms, "123456"))
+        assertEquals(rooms, RoomBook.remove(rooms, "999999"))
+    }
+
+    @Test
     fun addNeverCreatesDuplicateAndKeepsOriginalMode() {
         val initial = listOf(SavedRoom("123456", Mode.AUTO))
         val same = RoomBook.add(initial, SavedRoom("123456", Mode.INTERNET))
@@ -47,13 +69,13 @@ class RoomBookTest {
     }
 
     @Test
-    fun addKeepsAtMostEightRoomsEvictingOldest() {
+    fun addKeepsAtMostMaxRoomsEvictingOldest() {
         var rooms = emptyList<SavedRoom>()
-        for (i in 0 until 10) {
+        for (i in 0 until RoomBook.MAX + 2) {
             rooms = RoomBook.add(rooms, SavedRoom((100000 + i).toString(), Mode.AUTO))
         }
         assertEquals(RoomBook.MAX, rooms.size)
-        assertEquals((100002..100009).map { it.toString() }, rooms.map { it.code })
+        assertEquals((100002..(100001 + RoomBook.MAX)).map { it.toString() }, rooms.map { it.code })
         assertTrue(rooms.none { it.code == "100000" || it.code == "100001" })
     }
 }

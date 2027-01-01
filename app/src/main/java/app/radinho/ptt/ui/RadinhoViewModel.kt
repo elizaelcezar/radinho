@@ -1,6 +1,5 @@
 package app.radinho.ptt.ui
 
-import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -16,13 +15,13 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.IBinder
 import androidx.lifecycle.AndroidViewModel
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewModelScope
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.data.Contact
 import app.radinho.ptt.data.ContactBook
 import app.radinho.ptt.data.Prefs
 import app.radinho.ptt.data.RelayConfig
+import app.radinho.ptt.data.ServerChannelsManager
 import app.radinho.ptt.data.RoomBook
 import app.radinho.ptt.data.SavedRoom
 import app.radinho.ptt.data.UpdateManager
@@ -62,6 +61,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var connectivityJob: Job? = null
     private var lastUpdateCheckAt = 0L
+    private var lastChannelsFetchAt = 0L
 
     private val _ui = MutableStateFlow(
         UiState(
@@ -93,7 +93,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private var discoveryJob: Job? = null
     private var serverTestJob: Job? = null
     private var lastNoticeId = 0L
-    private var activeChannelsRestored = false
+    private var savedChannelsMigrated = false
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -167,6 +167,35 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshUpdateOnForeground() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastUpdateCheckAt >= 60_000L) checkForUpdate(manual = false)
+        refreshServerChannels()
+    }
+
+    /** Atualiza "Histórico de canais" conforme o roster persistido no servidor. */
+    fun refreshServerChannels(force: Boolean = false) {
+        val name = effectiveName().trim()
+        if (name.isEmpty()) return
+        if (!_ui.value.online) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && now - lastChannelsFetchAt < 60_000L) return
+        val serverUrl = _ui.value.serverUrl.takeIf { it.isNotBlank() } ?: RelayConfig.effectiveServer(prefs)
+        if (serverUrl.isNullOrBlank()) return
+        lastChannelsFetchAt = now
+        viewModelScope.launch {
+            val codes = withContext(Dispatchers.IO) {
+                runCatching { ServerChannelsManager.fetch(serverUrl, name) }.getOrDefault(emptyList())
+            }
+            if (codes.isEmpty()) return@launch
+            val current = _ui.value
+            val merged = codes.fold(current.savedRooms) { acc, code ->
+                if (Validation.isValidRoom(code)) {
+                    RoomBook.add(acc, SavedRoom(code, Mode.AUTO))
+                } else acc
+            }
+            if (merged != current.savedRooms) {
+                prefs.savedRooms = merged
+                _ui.update { it.copy(savedRooms = merged) }
+            }
+        }
     }
 
     /** Baixa o APK mais recente e abre o instalador do Android. */
@@ -300,12 +329,6 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
                 !ch.session.reconnecting && ch.session.phase != ChannelPhase.CONNECTING
         }
         if (remoteEnded) SoundFeedback.play(UiSound.PTT_STOP)
-        // Persiste canais ativos (Internet/Automático) para restaurar ao reabrir/atualizar.
-        val activeNow = incoming
-            .filter { (it.mode == Mode.INTERNET || it.mode == Mode.AUTO) && Validation.isValidRoom(it.room) }
-            .map { SavedRoom(it.room!!, if (it.mode == Mode.AUTO) Mode.AUTO else Mode.INTERNET) }
-            .distinctBy { it.code }
-        if (activeNow != prefs.activeChannels) prefs.activeChannels = activeNow
         // Registra contatos vistos em qualquer canal (somente no aparelho).
         var contacts = _ui.value.contacts
         var contactsChanged = false
@@ -371,21 +394,27 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         return key
     }
 
-    /** Gera um código único, salva a sala e devolve o código criado (sem entrar ainda). */
-    fun createRoom(mode: Mode): String {
+    /** Sorteia um código único para mostrar na confirmação antes de criar de fato. */
+    fun previewRoomCode(): String {
         val current = _ui.value
         val excluded = buildSet {
             addAll(current.savedRooms.map { it.code })
             if (current.roomInput.isNotEmpty()) add(current.roomInput)
             current.channel?.room?.let { add(it) }
         }
-        val code = Validation.generateUniqueRoom(excluded)
-        val updated = RoomBook.add(current.savedRooms, SavedRoom(code, mode))
+        return Validation.generateUniqueRoom(excluded)
+    }
+
+    /** Salva a sala (código escolhido/confirmado), cria a chave de dono e devolve o código. */
+    fun createRoom(mode: Mode, code: String? = null): String {
+        val current = _ui.value
+        val room = code?.takeIf { Validation.isValidRoom(it) } ?: previewRoomCode()
+        val updated = RoomBook.add(current.savedRooms, SavedRoom(room, mode))
         prefs.savedRooms = updated
-        ensureOwnerKey(code)
-        _ui.update { it.copy(savedRooms = updated, roomInput = code, mode = mode) }
+        ensureOwnerKey(room)
+        _ui.update { it.copy(savedRooms = updated, roomInput = room, mode = mode) }
         SoundFeedback.play(UiSound.ROOM_CREATED)
-        return code
+        return room
     }
 
     /** Seleciona uma sala salva e muda para o modo em que ela foi criada. */
@@ -413,44 +442,22 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(savedRooms = updated) }
     }
 
-    /** Reabre os canais Internet/Automático que estavam ativos ao fechar/atualizar o app. */
+    /**
+     * Canais em que o usuário participava (versões antigas guardavam em activeChannels)
+     * passam a aparecer em "Seus canais". Nenhuma sala é conectada/criada sozinha:
+     * o usuário escolhe o canal e toca em Entrar.
+     */
     fun restoreActiveChannelsIfNeeded() {
-        if (activeChannelsRestored) return
-        if (_ui.value.channels.isNotEmpty()) {
-            activeChannelsRestored = true
-            return
+        if (savedChannelsMigrated) return
+        savedChannelsMigrated = true
+        val legacy = prefs.activeChannels
+        if (legacy.isNotEmpty()) {
+            val merged = RoomBook.merge(prefs.savedRooms, legacy)
+            prefs.savedRooms = merged
+            prefs.activeChannels = emptyList()
+            _ui.update { it.copy(savedRooms = merged) }
         }
-        val app = getApplication<Application>()
-        if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return
-        }
-        val rooms = prefs.activeChannels
-        activeChannelsRestored = true
-        if (rooms.isEmpty()) return
-        val name = effectiveName()
-        if (name.isBlank()) return
-        val serverCandidate = RelayConfig.effectiveServer(prefs)
-        val serverUrl = ServerUrl.check(serverCandidate, BuildConfig.DEBUG).url
-        var startedAny = false
-        rooms.forEach { saved ->
-            val room = saved.code
-            val ownerKey = ensureOwnerKey(room)
-            rememberRoom(room, saved.mode)
-            val started = try {
-                if (saved.mode == Mode.AUTO) {
-                    RadioService.startAuto(app, room, serverUrl, name, ownerKey)
-                } else {
-                    RadioService.startInternet(app, room, serverUrl.orEmpty(), name, ownerKey)
-                }
-            } catch (_: Exception) {
-                false
-            }
-            if (started) startedAny = true
-        }
-        if (startedAny) {
-            _ui.update { it.copy(minimized = true) }
-            if (binder == null) bindForChannel()
-        }
+        refreshServerChannels(force = true)
     }
 
     fun openContacts() {
@@ -540,6 +547,8 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (limited.isNotBlank()) {
             binder?.updateName(limited)
+            lastChannelsFetchAt = 0L
+            refreshServerChannels(force = true)
             SoundFeedback.play(UiSound.SUCCESS)
         }
     }
@@ -916,9 +925,26 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
         SoundFeedback.play(UiSound.ERROR)
     }
 
-    fun deleteRoom() {
+    fun deleteRoom(key: String? = null) {
+        val targetKey = key ?: _ui.value.channel?.key
         val b = binder
-        if (b != null) b.deleteRoom() else RadioService.requestLeave(getApplication())
+        if (b != null) b.deleteRoom(key) else RadioService.requestLeave(getApplication())
+        val room = _ui.value.channels.firstOrNull { it.key == targetKey }?.room ?: _ui.value.channel?.room
+        val remainingSaved = RoomBook.remove(_ui.value.savedRooms, room)
+        if (room != null && remainingSaved != _ui.value.savedRooms) {
+            prefs.savedRooms = remainingSaved
+        }
+        // Excluir sempre volta para a Home (se houver outras salas ativas, ficam no banner).
+        _ui.update { ui ->
+            val remaining = ui.channels.filterNot { it.key == targetKey }
+            ui.copy(
+                savedRooms = remainingSaved,
+                screen = Screen.HOME,
+                minimized = remaining.isNotEmpty(),
+                channel = if (ui.channel?.key == targetKey) remaining.lastOrNull() else ui.channel,
+                channels = remaining,
+            )
+        }
     }
 
     // ---------- Descoberta Wi-Fi ----------

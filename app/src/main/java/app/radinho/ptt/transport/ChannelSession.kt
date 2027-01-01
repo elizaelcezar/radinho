@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SessionConfig(
@@ -187,7 +188,16 @@ class ChannelSession(
             )
         }
     }
-    fun deleteRoom() = sendJsonControl(Messages.deleteRoom())
+    /** Envia o comando de exclusão e aguarda brevemente o envio antes da limpeza local. */
+    fun deleteRoom() {
+        if (closed || ended.get()) return
+        val payload = Messages.deleteRoom().toByteArray(Charsets.UTF_8)
+        runCatching {
+            runBlocking {
+                withTimeoutOrNull(300L) { transport?.send(payload) }
+            }
+        }
+    }
 
     private fun sendJsonControl(payloadText: String) {
         if (closed || ended.get()) return

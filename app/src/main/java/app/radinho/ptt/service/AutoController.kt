@@ -144,6 +144,54 @@ class AutoController(
         stop()
     }
 
+    /**
+     * Exclusão pelo proprietário: envia o comando ao servidor pela sessão Internet ativa
+     * ou, se o Automático estiver em Wi‑Fi/Bluetooth local (sem sessão Internet), abre
+     * uma conexão breve só para excluir a sala persistida. O canal local é encerrado
+     * em seguida pelo RadioService.
+     */
+    fun deleteRoom() {
+        val current = internetSession
+        if (current != null) {
+            current.deleteRoom()
+            return
+        }
+        if (!hasInternetFallback()) return
+        val url = serverUrl ?: return
+        val room = code ?: return
+        val cs = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        var ref: ChannelSession? = null
+        var sent = false
+        val session = ChannelSession(
+            scope = cs,
+            transportFactory = { WebSocketTransport(url) },
+            config = SessionConfig(Mode.INTERNET, myName, room, ownerKey, Validation.newClientId(), isHost = false, autoReconnect = false),
+            context = appContext,
+            onState = { st ->
+                if (!sent && st.phase != ChannelPhase.CONNECTING) {
+                    sent = true
+                    ref?.deleteRoom()
+                    cs.launch {
+                        delay(350L)
+                        runCatching { ref?.close() }
+                        cs.cancel()
+                    }
+                }
+            },
+            onEnded = { _ ->
+                runCatching { ref?.close() }
+                cs.cancel()
+            },
+        )
+        ref = session
+        session.start()
+        cs.launch {
+            delay(4000L)
+            if (!sent) runCatching { ref?.close() }
+            cs.cancel()
+        }
+    }
+
     fun ping() {
         runCatching { internetSession?.ping() }
     }

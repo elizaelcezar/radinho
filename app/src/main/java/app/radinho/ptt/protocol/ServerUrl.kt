@@ -68,6 +68,31 @@ object ServerUrl {
 
     fun isPlaintext(url: String?): Boolean = url?.startsWith("ws://", ignoreCase = true) == true
 
+    /** Converte a origem do WebSocket (ws/wss) para HTTP(s) e monta um endpoint REST. */
+    fun httpEndpoint(wsUrl: String?, pathAndQuery: String): String? {
+        val checked = check(wsUrl, allowPublicPlaintext = true).url ?: return null
+        val uri = try {
+            URI(checked)
+        } catch (_: Exception) {
+            return null
+        }
+        val scheme = when (uri.scheme?.lowercase()) {
+            "wss" -> "https"
+            "ws" -> "http"
+            else -> return null
+        }
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        val port = if (uri.port != -1) ":${uri.port}" else ""
+        return "$scheme://$host$port/${pathAndQuery.trimStart('/')}"
+    }
+
+    fun channelsEndpoint(wsUrl: String?, name: String): String? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        return httpEndpoint(wsUrl, "/channels?name=$encoded")
+    }
+
     /** Hosts aceitos com ws:// em release: loopback, faixas privadas/link-local, .local. */
     fun isLocalOrPrivateHost(host: String): Boolean {
         val h = host.lowercase().trim('[', ']')

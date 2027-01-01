@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -55,6 +56,9 @@ import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -79,6 +83,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,6 +148,7 @@ fun HomeScreen(
     onOpenLocalJoin: () -> Unit,
     onOpenChannel: (String) -> Unit,
     onEndChannel: (String) -> Unit,
+    onDeleteChannel: (String) -> Unit,
     onEnterAuto: (String?) -> Unit,
     update: UpdateUi,
     onDownloadUpdate: () -> Unit,
@@ -239,6 +245,16 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (state.savedRooms.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                ChannelHistorySection(
+                    rooms = state.savedRooms,
+                    onSelectRoom = { code ->
+                        onSelectRoom(code)
+                        addingRoom = true
+                    },
+                )
+            }
             Spacer(Modifier.height(12.dp))
             // Com internet, o padrão é Internet e os modos locais ficam ocultos. Sem
             // internet, o app sugere apenas os modos que funcionam offline.
@@ -342,7 +358,15 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(10.dp))
             }
-
+            if (state.savedRooms.isNotEmpty()) {
+                ChannelHistorySection(
+                    rooms = state.savedRooms,
+                    onSelectRoom = { code ->
+                        onSelectRoom(code)
+                        addingRoom = true
+                    },
+                )
+            }
         }
         Spacer(Modifier.height(104.dp))
     }
@@ -365,10 +389,6 @@ fun HomeScreen(
             },
             onRoomChange = onRoomChange,
             onSelectRoom = onSelectRoom,
-            onCreateRoom = { mode ->
-                addingRoom = false
-                onCreateRoom(mode)
-            },
             onEnterInternet = onEnterInternet,
             onEnterAuto = onEnterAuto,
             onOpenWifiHost = onOpenWifiHost,
@@ -415,19 +435,38 @@ fun HomeScreen(
         )
     }
     confirmEndKey?.let { key ->
+        val isOwner = state.channels.firstOrNull { it.key == key }?.isOwner == true
         AlertDialog(
             onDismissRequest = { confirmEndKey = null },
             containerColor = Surface1,
             titleContentColor = Cream,
             textContentColor = CreamMuted,
-            title = { Text("Sair do canal?") },
-            text = { Text("Você sairia deste canal e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, o canal continua ativo para elas.") },
+            title = { Text(if (isOwner) "Sair ou excluir o canal?" else "Sair do canal?") },
+            text = {
+                Text(
+                    if (isOwner) {
+                        "Sair mantém o canal ativo para os outros participantes. Excluir encerra o canal para todos e remove o código."
+                    } else {
+                        "Você sairia deste canal e deixaria de ouvir e falar com os participantes. Se houver outras pessoas, o canal continua ativo para elas."
+                    }
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmEndKey = null
-                    onEndChannel(key)
-                }) {
-                    Text("Sair", color = ErrorRed, fontWeight = FontWeight.Bold)
+                Row {
+                    TextButton(onClick = {
+                        confirmEndKey = null
+                        onEndChannel(key)
+                    }) {
+                        Text("Sair", color = if (isOwner) Cream else ErrorRed, fontWeight = FontWeight.Bold)
+                    }
+                    if (isOwner) {
+                        TextButton(onClick = {
+                            confirmEndKey = null
+                            onDeleteChannel(key)
+                        }) {
+                            Text("Excluir", color = ErrorRed, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             },
             dismissButton = {
@@ -1020,7 +1059,6 @@ private fun AddChannelSheet(
     onDismiss: () -> Unit,
     onRoomChange: (String) -> Unit,
     onSelectRoom: (String) -> Unit,
-    onCreateRoom: (Mode) -> Unit,
     onEnterInternet: () -> Unit,
     onEnterAuto: (String?) -> Unit,
     onOpenWifiHost: () -> Unit,
@@ -1048,7 +1086,7 @@ private fun AddChannelSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Criar ou entrar em canal",
+                text = "Entrar no canal",
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                 color = Cream,
                 fontWeight = FontWeight.Bold,
@@ -1068,25 +1106,15 @@ private fun AddChannelSheet(
                             }
                         },
                     )
-                    Row(
+                    PrimaryButton(
+                        text = "Entrar",
+                        onClick = {
+                            if (mode == Mode.INTERNET) onEnterInternet()
+                            else onEnterAuto(state.roomInput.takeIf { complete })
+                        },
+                        enabled = if (mode == Mode.INTERNET) complete else !partial,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SecondaryButton(
-                            text = "Criar canal",
-                            onClick = { onCreateRoom(mode) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PrimaryButton(
-                            text = "Entrar",
-                            onClick = {
-                                if (mode == Mode.INTERNET) onEnterInternet()
-                                else onEnterAuto(state.roomInput.takeIf { complete })
-                            },
-                            enabled = if (mode == Mode.INTERNET) complete else !partial,
-                            modifier = Modifier.weight(1.2f),
-                        )
-                    }
+                    )
                 }
                 Mode.WIFI -> {
                     Text(
@@ -1121,7 +1149,154 @@ private fun AddChannelSheet(
     }
 }
 
-/** Campo do código do canal + ação de criar. Os canais ativos são restaurados automaticamente. */
+/** Canais em que o usuário já participou/criou: aparecem sem precisar digitar o código. */
+@Composable
+private fun SavedChannelsRow(
+    rooms: List<app.radinho.ptt.data.SavedRoom>,
+    onSelectRoom: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Seus canais",
+            style = MaterialTheme.typography.titleMedium,
+            color = Cream,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            rooms.forEach { room ->
+                Surface(
+                    onClick = { onSelectRoom(room.code) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Surface2,
+                    contentColor = Cream,
+                    border = BorderStroke(1.dp, OutlineDark),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = modeIcon(room.mode),
+                            contentDescription = null,
+                            tint = Orange,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = room.code,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Cream,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Histórico de canais já acessados, recolhido por padrão, abaixo dos canais ativos. */
+@Composable
+private fun ChannelHistorySection(
+    rooms: List<app.radinho.ptt.data.SavedRoom>,
+    onSelectRoom: (String) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Surface1,
+        border = BorderStroke(1.dp, OutlineDark),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = Orange,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Histórico de canais",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Cream,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = rooms.size.toString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamMuted,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Recolher histórico" else "Mostrar histórico",
+                    tint = CreamMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rooms.asReversed().forEach { room ->
+                        Surface(
+                            onClick = { onSelectRoom(room.code) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = Surface2,
+                            contentColor = Cream,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = modeIcon(room.mode),
+                                    contentDescription = null,
+                                    tint = Orange,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = room.code,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Cream,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = room.mode.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CreamMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Campo do código do canal + ação de criar. Os canais salvos aparecem em "Seus canais". */
 @Composable
 private fun RoomPicker(
     state: UiState,
@@ -1138,9 +1313,9 @@ private fun RoomPicker(
     )
     Text(
         text = if (optional) {
-            "Digite o código de 6 dígitos ou crie um canal."
+            "Digite o código de 6 dígitos."
         } else {
-            "Digite o código de 6 dígitos ou crie um canal."
+            "Digite o código de 6 dígitos."
         },
         style = MaterialTheme.typography.bodySmall,
         color = CreamMuted,
@@ -1150,6 +1325,27 @@ private fun RoomPicker(
         onValueChange = onRoomChange,
         onDone = onDone,
     )
+    if (state.roomInput.isNotEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(
+                onClick = { onRoomChange("") },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = "Limpar campo",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Orange,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+    if (state.savedRooms.isNotEmpty()) {
+        SavedChannelsRow(rooms = state.savedRooms, onSelectRoom = onSelectRoom)
+    }
     val clipboard = LocalClipboardManager.current
     val pastedCode = remember { extractRoomCode(clipboard.getText()?.text) }
     if (pastedCode != null && pastedCode != state.roomInput) {

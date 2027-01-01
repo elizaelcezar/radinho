@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.29/Radinho-1.4.29.apk> (fixo) |
-| SHA-256 do APK | `72e406e9d16d6e3377a4a94af3f01df02281ec5e1644c80cb79551112cc799b1` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.30/Radinho-1.4.30.apk> (fixo) |
+| SHA-256 do APK | `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -92,7 +92,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Relay `radinho-relay` atualizado para a versão `1.1.0` (suporte a `dm` e
   pacotes `0x03`; mesmas rotas `/ws`, `/health` e porta interna 8080).
 - APK 1.1.0 (`versionCode 2`) assinado v2 (`CN=Radinho`), 11.806.111 bytes,
-  SHA-256 `afd48cfeaf27a2ca10708807466aeb949c7859cf10458f294c55efc1e2c02bed`,
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`,
   publicado na release `v1.1.0` com o asset `Radinho-1.1.0.apk` e cópia em
   `/workspace/Radinho-1.1.0.apk`.
 - Verificação pública em 30/12/2026: `GET /health` → `200` com
@@ -103,7 +103,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.2 Publicação 1.2.0 (várias salas, Internet padrão e privado × todos)
 
 - APK 1.2.0 (`versionCode 3`) assinado v2 (`CN=Radinho`), 11.822.499 bytes,
-  SHA-256 `65bb95f599a8ccb8c32946338390e4a84fc6b2c592079de85dcb2ef129ab48e1`, publicado na release `v1.2.0` com asset
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, publicado na release `v1.2.0` com asset
   `Radinho-1.2.0.apk` e cópia em `/workspace/Radinho-1.2.0.apk`.
 - Mudanças de app: várias salas ativas simultâneas em abas (todas conectadas,
   foco usa PTT/áudio), Internet como modo padrão quando há conexão (modos
@@ -117,7 +117,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Relay atualizado para `1.2.0` (presence com `owner`, `kick`/`block`/`delete`,
   bloqueio por id/nome em memória e transferência de proprietário); 42/42 testes.
 - APK `1.3.0` (`versionCode 4`) assinado v2 (`CN=Radinho`), 11.839.447 bytes,
-  SHA-256 `04412397ef2667222ce86fe30e5f6af66d80b9225ee05006b6a21b1af995cb57`, release `v1.3.0` com asset `Radinho-1.3.0.apk` e cópia em
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.3.0` com asset `Radinho-1.3.0.apk` e cópia em
   `/workspace/Radinho-1.3.0.apk`.
 - Inclui visual minimalista repaginado, atualização in-app (GitHub latest +
   download/instalação via FileProvider) e controles do proprietário da sala.
@@ -125,7 +125,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.4 Publicação 1.4.0 (nome obrigatório/ao vivo, Home unificada, barras inferiores e rede rápida)
 
 - APK `1.4.0` (`versionCode 5`) assinado v2 (`CN=Radinho`), 11.855.835 bytes,
-  SHA-256 `9a96f86c0a00ac038c7bab3bce75fee9716911024d5ee8095042f99cb16f073f`, release `v1.4.0` com asset `Radinho-1.4.0.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.0` com asset `Radinho-1.4.0.apk`.
 - Fluxo de nome obrigatório na primeira entrada (sem nome genérico), edição do
   nome com atualização ao vivo (`{"t":"name"}`) em todas as salas ativas.
 - Home unificada quando há sala ativa, ações/navegação em barras inferiores
@@ -138,7 +138,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.5 Publicação 1.4.3 (sons, cartões por sala, logo/ícone, servidor oculto e confirmações)
 
 - APK `1.4.3` (`versionCode 8`) assinado v2 (`CN=Radinho`), 11.856.783 bytes,
-  SHA-256 `44554a795735a920e54d28f1335502966a9431b0ce4c01bbd03fc94e7a72ea48`, release `v1.4.3` com asset `Radinho-1.4.3.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.3` com asset `Radinho-1.4.3.apk`.
 - Inclui: sons de interface personalizados e desligáveis, cartão por sala ativa
   com informações e Encerrar/Abrir dentro do cartão, confirmação ao sair e ao
   excluir/remover/bloquear, ícones de remover/bloquear só no participante
@@ -151,14 +151,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.6 Publicação 1.4.4 (correção do download da atualização)
 
 - APK `1.4.4` (`versionCode 9`) assinado v2 (`CN=Radinho`), 11.856.783 bytes,
-  SHA-256 `6e3e96807cbbfc21b22a44f10dddd03905564797d15c7df89ce152b385635a57`, release `v1.4.4` com asset `Radinho-1.4.4.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.4` com asset `Radinho-1.4.4.apk`.
 - Correção no updater: adiciona `?download=1` à URL do asset para evitar cache
   404 de borda do GitHub logo após publicar; mesmas novidades da 1.4.3.
 
 ## 4.7 Publicação 1.4.5 (cartões/carrossel, mute por sala, Buscar canais e terminologia)
 
 - APK `1.4.5` (`versionCode 10`) assinado v2 (`CN=Radinho`), 11.873.167 bytes,
-  SHA-256 `673e1f676fbee276cbe1b1d58072e462a3ddac0f3de488800fff29240a55cca8`, release `v1.4.5` com asset `Radinho-1.4.5.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.5` com asset `Radinho-1.4.5.apk`.
 - Cartões de participantes fixos, carrossel horizontal com rolagem automática
   até o falante, efeitos de conversa ativa e mute por sala na Home; botões
   “Buscar canais” para Wi‑Fi/Bluetooth (Internet privado por código);
@@ -168,7 +168,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.8 Publicação 1.4.6 (áudio mais limpo contra chiado)
 
 - APK `1.4.6` (`versionCode 11`) assinado v2 (`CN=Radinho`), 11.873.167 bytes,
-  SHA-256 `c0cf22da2e159898951cb5fa509ca90df307adc0c3022d2a467d215e22eb2cd5`, release `v1.4.6` com asset `Radinho-1.4.6.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.6` com asset `Radinho-1.4.6.apk`.
 - DSP de captura/reprodução reforçado contra chiado: fonte
   `VOICE_COMMUNICATION` (fallbacks), passa-baixas 6,8 kHz, high-shelf +0,5 dB,
   ganhos máximos 2,5×/2,0× e porta de ruído suave quadrática; mesmo tratamento
@@ -177,7 +177,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.9 Publicação 1.4.8 (notificação flutuante interativa e Contatos)
 
 - APK `1.4.8` (`versionCode 13`) assinado v2 (`CN=Radinho`), 11.889.551 bytes,
-  SHA-256 `26bea69f1e8844c2a63cef417b5f09f643bd7659c5ea72edc88e0091f5054a2f`, release `v1.4.8` com asset `Radinho-1.4.8.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.8` com asset `Radinho-1.4.8.apk`.
 - Notificação flutuante interativa quando alguém fala (Responder/Parar/Cancelar
   sem abrir o app), página de Contatos local com Falar direto/Chamar, carrossel
   sem corte lateral, sons e DSP 1.4.6.
@@ -185,7 +185,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.10 Publicação 1.4.9 (ajuste visual do canal e da Home)
 
 - APK `1.4.9` (`versionCode 14`) assinado v2 (`CN=Radinho`), 11.889.551 bytes,
-  SHA-256 `85f45c10c91b083473f082e8a31888d62540db84269ec9cb417ed1cfb2f45bb4`, release `v1.4.9` com asset `Radinho-1.4.9.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.9` com asset `Radinho-1.4.9.apk`.
 - Canal sem sobreposição da barra inferior (conteúdo com weight + cartão de
   código/endereço visível), botões compactos (Excluir/Sair sem quebra), carrossel
   sem escala/corte à esquerda e Home com Contatos/Configurações rotulados lado a lado.
@@ -193,7 +193,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.11 Publicação 1.4.10 (barra inferior no rodapé, Home e fallback do updater)
 
 - APK `1.4.10` (`versionCode 15`) assinado v2 (`CN=Radinho`), 11.889.559 bytes,
-  SHA-256 `de4df9b9844041d71e0436fa4480aa38db2387755a5f2ea06183221bcd85b5d1`, release `v1.4.10` com asset `Radinho-1.4.10.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.10` com asset `Radinho-1.4.10.apk`.
 - Corrige a barra de ações do canal (estava sendo desenhada no topo por chave
   extra no Column), compacta ícones e evita quebra em Configurações na Home;
   fallback de atualização via redirect `/releases/latest` quando a API falha.
@@ -201,7 +201,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.12 Publicação 1.4.11 (proprietário persistente, offline e restauração de canais)
 
 - APK `1.4.11` (`versionCode 16`) assinado v2 (`CN=Radinho`), 11.889.563 bytes,
-  SHA-256 `65b29a1fbe640133988c9f1cfa84ecfd7a25a91fc54d4894873c1531b6d90c4e`, release `v1.4.11` com asset `Radinho-1.4.11.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.11` com asset `Radinho-1.4.11.apk`.
 - Relay 1.2.0 redeployado com `ownerKey`/tombstone (criador permanece dono ao
   sair/voltar; exclusão limpa reserva); app mantém participantes inativos como
   Offline e restaura canais ativos (Internet/Automático) ao reabrir/atualizar.
@@ -209,7 +209,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.13 Publicação 1.4.12 (anti-cortes/jitter de áudio)
 
 - APK `1.4.12` (`versionCode 17`) assinado v2 (`CN=Radinho`), 11.889.559 bytes,
-  SHA-256 `2d9668e3dbd3e242b0ad447ba28f4e3d5ddf6c44ef5e9489f436d2353c15ba91`, release `v1.4.12` com asset `Radinho-1.4.12.apk`.
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.12` com asset `Radinho-1.4.12.apk`.
 - Fila de reprodução 20 quadros (~400 ms), buffer de reprodução 6 quadros,
   hangover de fala 800 ms, queue WebSocket 8 KB e porta de ruído mais suave,
   mantendo streaming ao vivo sem gravação da frase.
@@ -217,7 +217,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.14 Publicação 1.4.13 (compartilhar no WhatsApp e link estável Radinho-latest.apk)
 
 - APK `1.4.13` (`versionCode 18`) assinado v2 (`CN=Radinho`), 11.889.563 bytes,
-  SHA-256 `c710229c218486fac30c3b8249b33170ff3872b4eeefe996b6798cca53784bd9`, release `v1.4.13` com assets `Radinho-1.4.13.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.13` com assets `Radinho-1.4.13.apk` e
   `Radinho-latest.apk`.
 - Link estável sempre com a última versão:
   https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk
@@ -227,7 +227,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.15 Publicação 1.4.14 (UI: barra do canal, bottom sheet, cartão compacto, compartilhar e update persistente; relay ownership)
 
 - APK `1.4.14` (`versionCode 19`) assinado v2 (`CN=Radinho`), 11.933.739 bytes,
-  SHA-256 `560930854afb5e3672a8780cd75ad0b42bde10d3ec3cb9bb9215dccd7d6af7e0`, release `v1.4.14` com assets `Radinho-1.4.14.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.14` com assets `Radinho-1.4.14.apk` e
   `Radinho-latest.apk`.
 - Barra do canal com código + Copiar/Compartilhar e Voltar/Excluir; cartão de
   canal compacto com mutar/sair/entrar na mesma linha; paleta e atalhos da Home
@@ -240,7 +240,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.16 Publicação 1.4.15 (último a falar com horário)
 
 - APK `1.4.15` (`versionCode 20`) assinado v2 (`CN=Radinho`), 11.933.739 bytes,
-  SHA-256 `b935e8ca881910d03f998c400d69c85c24ddcb1aa4cf1b76c393eb81dd8567b0`, release `v1.4.15` com assets `Radinho-1.4.15.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.15` com assets `Radinho-1.4.15.apk` e
   `Radinho-latest.apk`.
 - `SessionState.lastSpeakerName`/`lastSpokeAt` registram o último turno (local ou
   remoto) e Home + tela do canal exibem “Último a falar: Nome às HH:mm”.
@@ -248,7 +248,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.17 Publicação 1.4.16 (cartão do canal clicável e Salvar nome inline)
 
 - APK `1.4.16` (`versionCode 21`) assinado v2 (`CN=Radinho`), 11.933.739 bytes,
-  SHA-256 `fa0206a9f983ef1a88a116470b9087cc6028e6e324be4a6562c12cc25532672f`, release `v1.4.16` com assets `Radinho-1.4.16.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.16` com assets `Radinho-1.4.16.apk` e
   `Radinho-latest.apk`.
 - Cartão do canal na Home abre ao tocar; ficam só mutar e sair na linha do título.
 - Botão Salvar dentro do campo Seu nome (trailingIcon), na mesma linha.
@@ -274,7 +274,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.20 Publicação 1.4.17 (busca local/compartilhar na barra, sons de comunicador, heads-up, cor da notificação)
 
 - APK `1.4.17` (`versionCode 22`) assinado v2 (`CN=Radinho`), 11.933.783 bytes,
-  SHA-256 `a4bfdc27758150e59827b6e534fc05e7fba1819473374aea3a0ed622b00dfc58`, release `v1.4.17` com assets `Radinho-1.4.17.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.17` com assets `Radinho-1.4.17.apk` e
   `Radinho-latest.apk`.
 - Home: lupa individual de busca local + Criar canal/Entrar e linha “Indicar para um amigo”.
 - Sons sintetizados estilo comunicador (PTT start + roger beep de fim local/remoto).
@@ -288,14 +288,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Novos logs no relay: `room_occupancy` e `room_full` com `roomRef` pseudônimo,
   `clients`, `peak`, `limit`, `fullRejected`; `audio_turn` inclui `listeners`,
   `roomPeak`, `roomLimit`, `backpressureSkips` para avaliar sobrecarga.
-- App 1.4.18 (versionCode 23), 11.933.783 bytes, SHA-256 `849aa49eff6fd8207fe5d3c0a5e9b6eb3cffb38d6d8a6af0ef7b11b7d3f5b73c`, release `v1.4.18`
+- App 1.4.18 (versionCode 23), 11.933.783 bytes, SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.18`
   com assets `Radinho-1.4.18.apk` e `Radinho-latest.apk`; relay 1.2.3 com 46/46
   testes; redeploy Dokploy.
 
 ## 4.22 Publicação 1.4.19 (Home com botão único Hub/Menu)
 
 - APK `1.4.19` (`versionCode 24`) assinado v2 (`CN=Radinho`), 11.933.783 bytes,
-  SHA-256 `72fa25dc2572bff82cc5bb1e598ec7c86d02e9e834e689f5a79418ebedd141a9`, release `v1.4.19` com assets `Radinho-1.4.19.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.19` com assets `Radinho-1.4.19.apk` e
   `Radinho-latest.apk`.
 - Barra inferior da Home vira um único botão **Menu** que abre uma folha em
   lista com Buscar canais locais, Criar canal, Entrar em canal, Contatos,
@@ -304,7 +304,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.23 Publicação 1.4.20 (tela do canal clean, menus sem subtítulos e dica única de PTT)
 
 - APK `1.4.20` (`versionCode 25`) assinado v2 (`CN=Radinho`), 11.933.783 bytes,
-  SHA-256 `2b23887cfd19b3e56cde46cfe193e66c434f848f670ca5ecabfd8c98e2500bd2`, release `v1.4.20` com assets `Radinho-1.4.20.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.20` com assets `Radinho-1.4.20.apk` e
   `Radinho-latest.apk`.
 - Tela do canal com um botão **Menu** (Copiar código, Compartilhar, Voltar, Excluir);
   instruções de PTT só até a primeira fala (`pttHintSeen` persistente).
@@ -313,7 +313,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.24 Publicação 1.4.21 / relay 1.2.4 (criar entra direto, preview WhatsApp, barras escuras, bip PTT)
 
 - APK `1.4.21` (`versionCode 26`) assinado v2 (`CN=Radinho`), 11.934.263 bytes,
-  SHA-256 `3fd4e5e29155c7d17dca0ad3632c3242f8b3ca85b0d826783eff0cb9df536fd2`, release `v1.4.21` com assets `Radinho-1.4.21.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.21` com assets `Radinho-1.4.21.apk` e
   `Radinho-latest.apk`.
 - Criar canal entra direto; Entrar no canal detecta código no clipboard e abre
   o campo preenchido; folha de Menu sem subtítulos; barras escuras em
@@ -324,7 +324,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.25 Publicação 1.4.22 / relay 1.2.5 (roster offline, leave e keepalive)
 
 - APK `1.4.22` (`versionCode 27`) assinado v2 (`CN=Radinho`), 11.934.263 bytes,
-  SHA-256 `81ac24f80373addda5ef078cb6f3d2a1fa93e60736dccdd19767754a6dfc306c`, release `v1.4.22` com assets `Radinho-1.4.22.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.22` com assets `Radinho-1.4.22.apk` e
   `Radinho-latest.apk`.
 - Relay 1.2.5: roster com offline, `leave` explícito (`removed`), reconexão
   mesma `ownerKey` sem duplicar; health OK.
@@ -334,7 +334,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.26 Publicação 1.4.23 / relay 1.2.6 (horário São Paulo)
 
 - APK `1.4.23` (`versionCode 28`) assinado v2 (`CN=Radinho`), 11934263 bytes,
-  SHA-256 `72fe589c9524a219cf2c021d30283bf5aba5e2030605b699157d946b7398e8e2`, release `v1.4.23` com assets `Radinho-1.4.23.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.23` com assets `Radinho-1.4.23.apk` e
   `Radinho-latest.apk`.
 - “Último a falar” usa epoch real e formata em `America/Sao_Paulo`; relay 1.2.6
   loga `startedAt` em ISO `-03:00`; deploy Dokploy.
@@ -349,7 +349,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.28 Publicação 1.4.24 / relay 1.2.8 (reconexão limpa, sala com carência)
 
 - APK `1.4.24` (`versionCode 29`) assinado v2 (`CN=Radinho`), 11934263 bytes,
-  SHA-256 `d6938e0ca5064b0bb78b29a218d94c2e0cbe5b072b2d8bf1c39af8eeb0a24e3e`, release `v1.4.24` com assets `Radinho-1.4.24.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.24` com assets `Radinho-1.4.24.apk` e
   `Radinho-latest.apk`.
 - App sem sons de join/leave/roger beep durante reconexão/queda.
 - Relay 1.2.8: sala vazia reservada 120 s; conexão substituída recebe `replaced`.
@@ -357,7 +357,7 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.29 Publicação 1.4.26 (tipo de conexão por canal e Automático padrão)
 
 - APK `1.4.26` (`versionCode 31`) assinado v2 (`CN=Radinho`), 11934263 bytes,
-  SHA-256 `203ae0c8b0fd58f2a64a25d2bb47890893ab0ebf372303586d7ba2b8d037bacb`, release `v1.4.26` com assets `Radinho-1.4.26.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.26` com assets `Radinho-1.4.26.apk` e
   `Radinho-latest.apk`.
 - Menu do canal: Tipo de conexão (Automático melhor conexão, Internet, Wi-Fi local, Bluetooth);
   criar canal já nasce em Automático.
@@ -373,10 +373,15 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 ## 4.31 Publicação 1.4.28 (sem sons de entrar/sair, textos claros e Home leve)
 
 - APK `1.4.28` (`versionCode 33`) assinado v2 (`CN=Radinho`), 11934263 bytes,
-  SHA-256 `72e406e9d16d6e3377a4a94af3f01df02281ec5e1644c80cb79551112cc799b1`, release `v1.4.29` com assets `Radinho-1.4.29.apk` e
+  SHA-256 `4888b83c165828bef66cc548565dadb6ec1576a4a142b97a61a39beb05c4eafc`, release `v1.4.30` com assets `Radinho-1.4.30.apk` e
   `Radinho-latest.apk`.
 - Remove bipes PEER_JOIN/PEER_LEAVE; “Só você no canal”/“Aguardando alguém voltar”;
   pulso dos cartões só com fala ativa.
+
+## 4.32 Publicação 1.4.30 (Seus canais automáticos e sem auto-conexão)
+
+- APK `1.4.30` (`versionCode 35`): canais já participados aparecem em “Seus canais”
+  sem reconectar/criar salas automaticamente; migração de `activeChannels`.
 
 ## 5. Segurança e operação
 

@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -115,6 +116,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
     var deniedAll by remember { mutableStateOf<List<String>>(emptyList()) }
     var pendingNameAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var nameDraft by remember { mutableStateOf("") }
+    var pendingNewRoom by remember { mutableStateOf<Pair<String, Mode>?>(null) }
 
     fun withName(action: () -> Unit) {
         if (state.name.isNotBlank()) action() else pendingNameAction = action
@@ -306,15 +308,9 @@ fun RadinhoApp(vm: RadinhoViewModel) {
 
     fun createRoomAndEnter(mode: Mode) {
         when (mode) {
-            Mode.AUTO -> withName {
-                val code = vm.createRoom(Mode.AUTO)
-                startAutoChannel(code)
-            }
-            Mode.INTERNET -> withName {
-                // Criar canal já em Automático: escolhe sozinho Wi-Fi local/Bluetooth
-                // quando estiver perto e cai para Internet se precisar.
-                val code = vm.createRoom(Mode.AUTO)
-                startAutoChannel(code)
+            Mode.AUTO, Mode.INTERNET -> withName {
+                // Primeiro mostra o código no modal; só cria/abre após confirmar.
+                pendingNewRoom = vm.previewRoomCode() to Mode.AUTO
             }
             Mode.WIFI -> withName { withChannelPermissions { vm.startWifiHost() } }
             Mode.BLUETOOTH -> withName {
@@ -376,6 +372,7 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     onOpenLocalJoin = { withName { localJoin = true } },
                     onOpenChannel = { key -> vm.openChannel(key) },
                     onEndChannel = { key -> vm.leaveChannel(key) },
+                    onDeleteChannel = { key -> vm.deleteRoom(key) },
                     onEnterAuto = { code -> startAutoChannel(code) },
                     update = state.update,
                     onDownloadUpdate = vm::downloadUpdate,
@@ -593,6 +590,55 @@ fun RadinhoApp(vm: RadinhoViewModel) {
                     },
                 ) {
                     Text("Continuar", color = if (canConfirm) Orange else CreamMuted, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
+
+    pendingNewRoom?.let { (code, mode) ->
+        AlertDialog(
+            onDismissRequest = { pendingNewRoom = null },
+            containerColor = Surface1,
+            titleContentColor = Cream,
+            textContentColor = CreamMuted,
+            title = { Text("Criar canal") },
+            text = {
+                Column {
+                    Text(
+                        text = "Código do canal",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = CreamMuted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = code,
+                        style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 4.sp,
+                        color = Orange,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Confirme para criar e abrir o canal. Compartilhe este código com quem vai participar.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = CreamMuted,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val created = vm.createRoom(mode, code)
+                        pendingNewRoom = null
+                        startAutoChannel(created)
+                    },
+                ) {
+                    Text("Criar e abrir", color = Orange, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingNewRoom = null }) {
+                    Text("Cancelar", color = CreamMuted)
                 }
             },
         )
