@@ -14,8 +14,6 @@ enum class UiSound {
     TAP,
     PTT_START,
     PTT_STOP,
-    PEER_JOIN,
-    PEER_LEAVE,
     ROOM_CREATED,
     ROOM_ENTERED,
     PRIVATE,
@@ -109,8 +107,6 @@ object SoundFeedback {
             UiSound.PTT_START -> playPcm(wave(Tone(1175, 65)))
             // Roger beep de fim de transmissão: dois tons descendentes de rádio.
             UiSound.PTT_STOP -> playPcm(wave(Tone(1175, 55), Tone(0, 45), Tone(880, 90)))
-            UiSound.PEER_JOIN -> playPcm(wave(Tone(880, 50), Tone(0, 25), Tone(1320, 70)))
-            UiSound.PEER_LEAVE -> playPcm(wave(Tone(1320, 55), Tone(0, 25), Tone(780, 80)))
             UiSound.ROOM_CREATED -> playPcm(
                 wave(Tone(880, 55), Tone(0, 20), Tone(1108, 55), Tone(0, 20), Tone(1480, 85))
             )

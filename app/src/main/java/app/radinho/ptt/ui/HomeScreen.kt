@@ -658,7 +658,10 @@ private fun ActiveRoomCard(
     val info = when {
         session.reconnecting -> "Tentando reconectar…"
         session.phase == ChannelPhase.CONNECTING -> "Conectando…"
-        session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
+        session.phase == ChannelPhase.WAITING -> when {
+            others.any { !it.online } -> "Aguardando alguém voltar…"
+            else -> "Só você no canal"
+        }
         speaker != null -> "$speaker está falando"
         session.transmitting -> "Você está falando"
         others.isEmpty() -> "Só você no canal"
@@ -686,15 +689,22 @@ private fun ActiveRoomCard(
         else -> transport
     }
     val speakingNow = session.receiving || session.transmitting
-    val roomPulse by rememberInfiniteTransition(label = "roomPulse").animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(620, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "roomPulseAnim",
-    )
+    // Pulso animado só enquanto há fala; canais parados não gastam animação.
+    val roomPulse: Float = if (speakingNow) {
+        val t = rememberInfiniteTransition(label = "roomPulse")
+        val v by t.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(620, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "roomPulseAnim",
+        )
+        v
+    } else {
+        1f
+    }
     val statusDot = when {
         speakingNow -> Mint
         session.reconnecting || session.phase == ChannelPhase.CONNECTING || session.phase == ChannelPhase.WAITING -> Orange

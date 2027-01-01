@@ -292,29 +292,14 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
                 _events.tryEmit(radio.endNotice)
             }
         }
-        val previousChannels = _ui.value.channels.associateBy { it.key }
         val previousReceiving = _ui.value.channels.filter { it.session.receiving }.map { it.key }.toSet()
         val incoming = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
-        var joined = false
-        var left = false
-        incoming.forEach { ch ->
-            val old = previousChannels[ch.key] ?: return@forEach
-            // Reconexão/queda não é entrada/saída de participante: não faz barulho.
-            val wasStable = !old.session.reconnecting && old.session.phase != ChannelPhase.CONNECTING
-            val isStable = !ch.session.reconnecting && ch.session.phase != ChannelPhase.CONNECTING
-            if (!wasStable || !isStable) return@forEach
-            val before = old.session.peers.filter { it.id != old.session.myId }.map { it.id }.toSet()
-            val now = ch.session.peers.filter { it.id != ch.session.myId }.map { it.id }.toSet()
-            if (now.any { it !in before }) joined = true
-            if (before.any { it !in now }) left = true
-        }
         // Fim de fala remota só em sessão estável (não toca roger beep ao cair a rede).
         val remoteEnded = incoming.any { ch ->
             ch.key in previousReceiving && !ch.session.receiving && !ch.session.transmitting &&
                 !ch.session.reconnecting && ch.session.phase != ChannelPhase.CONNECTING
         }
         if (remoteEnded) SoundFeedback.play(UiSound.PTT_STOP)
-        if (joined) SoundFeedback.play(UiSound.PEER_JOIN) else if (left) SoundFeedback.play(UiSound.PEER_LEAVE)
         // Persiste canais ativos (Internet/Automático) para restaurar ao reabrir/atualizar.
         val activeNow = incoming
             .filter { (it.mode == Mode.INTERNET || it.mode == Mode.AUTO) && Validation.isValidRoom(it.room) }
@@ -924,7 +909,6 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun kickPeer(peerId: Int) {
         binder?.kickPeer(peerId)
-        SoundFeedback.play(UiSound.PEER_LEAVE)
     }
 
     fun blockPeer(peerId: Int) {
@@ -935,7 +919,6 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteRoom() {
         val b = binder
         if (b != null) b.deleteRoom() else RadioService.requestLeave(getApplication())
-        SoundFeedback.play(UiSound.PEER_LEAVE)
     }
 
     // ---------- Descoberta Wi-Fi ----------

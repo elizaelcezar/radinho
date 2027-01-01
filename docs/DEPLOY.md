@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.26/Radinho-1.4.26.apk> (fixo) |
-| SHA-256 do APK | `203ae0c8b0fd58f2a64a25d2bb47890893ab0ebf372303586d7ba2b8d037bacb` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.28/Radinho-1.4.28.apk> (fixo) |
+| SHA-256 do APK | `b0b18820fa9d548f7708f874aa9a347cf6ab19b958444458a7200cd427352115` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -369,6 +369,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Salas, `ownerKey`, bloqueios e roster offline sobrevivem a queda de todos os
   clientes, reinício do container e redeploy; sala só é apagada pelo dono.
 - `keepEmptyRooms=true` por padrão; 50/50 testes; health `1.3.0`.
+
+## 4.31 Publicação 1.4.28 (sem sons de entrar/sair, textos claros e Home leve)
+
+- APK `1.4.28` (`versionCode 33`) assinado v2 (`CN=Radinho`), 11934263 bytes,
+  SHA-256 `b0b18820fa9d548f7708f874aa9a347cf6ab19b958444458a7200cd427352115`, release `v1.4.28` com assets `Radinho-1.4.28.apk` e
+  `Radinho-latest.apk`.
+- Remove bipes PEER_JOIN/PEER_LEAVE; “Só você no canal”/“Aguardando alguém voltar”;
+  pulso dos cartões só com fala ativa.
 
 ## 5. Segurança e operação
 

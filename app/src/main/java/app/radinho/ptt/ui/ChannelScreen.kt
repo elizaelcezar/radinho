@@ -670,7 +670,10 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean, pttHintSeen
         autoSearching -> AutoPolicy.SEARCHING_TEXT
         session.reconnecting -> "Tentando reconectar…"
         session.phase == ChannelPhase.CONNECTING -> "Conectando…"
-        session.phase == ChannelPhase.WAITING -> "Aguardando alguém entrar…"
+        session.phase == ChannelPhase.WAITING -> when {
+            session.others.any { !it.online } -> "Aguardando alguém voltar…"
+            else -> "Só você no canal"
+        }
         session.transmitting -> privateName?.let { "Falando só com $it" } ?: "Falando para todos"
         session.receiving && session.receivingDirect ->
             channel.remoteSpeakerName?.let { "$it está falando em privado" } ?: "Alguém está falando em privado"
@@ -687,9 +690,9 @@ private fun StatusBlock(channel: ChannelUiState, tapToTalk: Boolean, pttHintSeen
         session.phase == ChannelPhase.CONNECTING -> if (channel.mode == Mode.AUTO) autoTransportSub else "Abrindo o canal"
         session.phase == ChannelPhase.WAITING -> when {
             channel.mode == Mode.INTERNET || (channel.mode == Mode.AUTO && channel.transport == Mode.INTERNET) ->
-                "Compartilhe o código"
+                if (session.others.any { !it.online }) "Aguardando reconexão" else "Compartilhe o código para alguém entrar"
             channel.mode == Mode.AUTO -> autoTransportSub
-            else -> "A outra pessoa entra pelo mesmo modo"
+            else -> if (session.others.any { !it.online }) "Aguardando reconexão" else "A outra pessoa entra pelo mesmo modo"
         }
         session.transmitting -> when {
             privateName != null -> "Só $privateName está ouvindo — modo privado"
@@ -1520,7 +1523,7 @@ private fun ChannelBottomInfo(channel: ChannelUiState, onCopy: (String, String) 
         channel.mode == Mode.AUTO && channel.transport == null -> Unit
         session.phase == ChannelPhase.WAITING -> {
             Text(
-                text = "Aguardando…",
+                text = if (session.others.any { !it.online }) "Aguardando alguém voltar…" else "Só você no canal",
                 style = MaterialTheme.typography.bodyMedium,
                 color = CreamMuted,
                 textAlign = TextAlign.Center,
