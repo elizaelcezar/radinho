@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.4.23
+# Testes e QA — Radinho 1.4.24
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -8,10 +8,10 @@ depende de aparelhos físicos.
 
 | Frente | Resultado |
 | --- | --- |
-| Servidor relay (`server/`) | **49/49 testes** de integração passando; relay 1.2.7 |
+| Servidor relay (`server/`) | **49/49 testes** de integração passando; relay 1.2.8 |
 | App Android — testes JVM | **97/97 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, proprietário, updater e contatos |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
-| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.23 assinado v2 (`CN=Radinho`) |
+| App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.24 assinado v2 (`CN=Radinho`) |
 | QA independente do app | 1ª rodada (45 testes): aprovado com ressalvas → correções; 2ª rodada (62 testes): aprovado com ressalvas → correções do Automático; 3ª checagem: 11 itens OK + B1–B3 corrigidos → **aprovado com ressalvas** (seção 6) |
 | Testes em aparelho físico | **Não executados** (sem emulador/aparelho ou KVM neste ambiente) — roteiro na seção 8 |
 | Docker | **Não executado** (binário ausente); Dockerfile validado por inspeção + `npm ci --omit=dev` simulado |
@@ -174,7 +174,7 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
-  `app.radinho.ptt`, versionCode 28, versionName 1.4.23, minSdk 26, targetSdk 35,
+  `app.radinho.ptt`, versionCode 29, versionName 1.4.24, minSdk 26, targetSdk 35,
   label `Radinho`, `RadioService` `exported=false` / `stopWithTask=false` /
   `foregroundServiceType=0x82` (mediaPlayback|microphone), `MainActivity`
   singleTop, permissões de FGS/notificação/wake lock/microfone/multicast,
@@ -630,7 +630,7 @@ configurada em Configurações).
 ## 10. Publicação e verificação em produção
 
 - **GitHub:** repositório público <https://github.com/elizaelcezar/radinho>;
-  release `v1.4.23` com os assets `Radinho-1.4.23.apk` e `Radinho-latest.apk`
+  release `v1.4.24` com os assets `Radinho-1.4.24.apk` e `Radinho-latest.apk`
   (link estável: <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk>)
   e releases anteriores preservadas.
 - **Dokploy:** projeto `radinho` → aplicação `radinho-relay` (Dockerfile em

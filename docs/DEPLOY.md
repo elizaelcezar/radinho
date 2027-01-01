@@ -7,8 +7,8 @@
 | Item | Valor |
 | --- | --- |
 | Repositório público | <https://github.com/elizaelcezar/radinho> |
-| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.23/Radinho-1.4.23.apk> (fixo) |
-| SHA-256 do APK | `72fe589c9524a219cf2c021d30283bf5aba5e2030605b699157d946b7398e8e2` |
+| Download do APK | <https://github.com/elizaelcezar/radinho/releases/latest/download/Radinho-latest.apk> (estável) · <https://github.com/elizaelcezar/radinho/releases/download/v1.4.24/Radinho-1.4.24.apk> (fixo) |
+| SHA-256 do APK | `d6938e0ca5064b0bb78b29a218d94c2e0cbe5b072b2d8bf1c39af8eeb0a24e3e` |
 | Relay (HTTPS/WSS) | <https://radinho.168.138.247.146.sslip.io/> |
 | WebSocket do app | `wss://radinho.168.138.247.146.sslip.io/ws` |
 | Healthcheck | <https://radinho.168.138.247.146.sslip.io/health> |
@@ -345,6 +345,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
   ao entrar com nome Elizael nos canais 654321 ou 287829 o relay atribui a
   propriedade e atualiza a `ownerKey`, mesmo após reinício do celular/relay ou
   se outro participante entrou antes. 49/49 testes; health `1.2.7`.
+
+## 4.28 Publicação 1.4.24 / relay 1.2.8 (reconexão limpa, sala com carência)
+
+- APK `1.4.24` (`versionCode 29`) assinado v2 (`CN=Radinho`), 11934263 bytes,
+  SHA-256 `d6938e0ca5064b0bb78b29a218d94c2e0cbe5b072b2d8bf1c39af8eeb0a24e3e`, release `v1.4.24` com assets `Radinho-1.4.24.apk` e
+  `Radinho-latest.apk`.
+- App sem sons de join/leave/roger beep durante reconexão/queda.
+- Relay 1.2.8: sala vazia reservada 120 s; conexão substituída recebe `replaced`.
 
 ## 5. Segurança e operação
 

@@ -292,22 +292,26 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
                 _events.tryEmit(radio.endNotice)
             }
         }
-        val previous = _ui.value.channels.associate { ch ->
-            ch.key to ch.session.peers.filter { it.id != ch.session.myId }.map { it.id }.toSet()
-        }
+        val previousChannels = _ui.value.channels.associateBy { it.key }
         val previousReceiving = _ui.value.channels.filter { it.session.receiving }.map { it.key }.toSet()
         val incoming = radio.channels.ifEmpty { listOfNotNull(radio.channel) }
         var joined = false
         var left = false
         incoming.forEach { ch ->
-            val old = previous[ch.key] ?: return@forEach
+            val old = previousChannels[ch.key] ?: return@forEach
+            // Reconexão/queda não é entrada/saída de participante: não faz barulho.
+            val wasStable = !old.session.reconnecting && old.session.phase != ChannelPhase.CONNECTING
+            val isStable = !ch.session.reconnecting && ch.session.phase != ChannelPhase.CONNECTING
+            if (!wasStable || !isStable) return@forEach
+            val before = old.session.peers.filter { it.id != old.session.myId }.map { it.id }.toSet()
             val now = ch.session.peers.filter { it.id != ch.session.myId }.map { it.id }.toSet()
-            if (now.any { it !in old }) joined = true
-            if (old.any { it !in now }) left = true
+            if (now.any { it !in before }) joined = true
+            if (before.any { it !in now }) left = true
         }
-        // Fim de fala remota: toca o roger beep para avisar que o outro terminou.
+        // Fim de fala remota só em sessão estável (não toca roger beep ao cair a rede).
         val remoteEnded = incoming.any { ch ->
-            ch.key in previousReceiving && !ch.session.receiving && !ch.session.transmitting
+            ch.key in previousReceiving && !ch.session.receiving && !ch.session.transmitting &&
+                !ch.session.reconnecting && ch.session.phase != ChannelPhase.CONNECTING
         }
         if (remoteEnded) SoundFeedback.play(UiSound.PTT_STOP)
         if (joined) SoundFeedback.play(UiSound.PEER_JOIN) else if (left) SoundFeedback.play(UiSound.PEER_LEAVE)
