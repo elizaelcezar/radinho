@@ -362,6 +362,14 @@ Tráfego público entra pelo Traefik do Dokploy em 443 com TLS.
 - Menu do canal: Tipo de conexão (Automático melhor conexão, Internet, Wi-Fi local, Bluetooth);
   criar canal já nasce em Automático.
 
+## 4.30 Relay 1.3.0 (persistência permanente de salas/donos/roster)
+
+- Estado gravado em JSON atômico via `RADINHO_STATE_FILE=/app/data/state.json`
+  no volume Docker `radinho-state` montado em `/app/data` (Dokploy).
+- Salas, `ownerKey`, bloqueios e roster offline sobrevivem a queda de todos os
+  clientes, reinício do container e redeploy; sala só é apagada pelo dono.
+- `keepEmptyRooms=true` por padrão; 50/50 testes; health `1.3.0`.
+
 ## 5. Segurança e operação
 
 - Relay sem gravação, sem banco e sem logs de PII; salas em memória (instância

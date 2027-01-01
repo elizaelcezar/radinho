@@ -8,7 +8,7 @@ depende de aparelhos físicos.
 
 | Frente | Resultado |
 | --- | --- |
-| Servidor relay (`server/`) | **49/49 testes** de integração passando; relay 1.2.8 |
+| Servidor relay (`server/`) | **50/50 testes** de integração passando (persistência em arquivo/volume incluída); relay 1.3.0 |
 | App Android — testes JVM | **97/97 testes** passando (`testDebugUnitTest`), incluindo DSP, `0x03`/`dm`, salas isoladas, salas múltiplas sem duplicatas, modo salvo, abas, proprietário, updater e contatos |
 | App Android — lint | **0 erros** (warnings benignos; ver build 1.1.0) |
 | App Android — build release | `BUILD SUCCESSFUL`; APK 1.4.26 assinado v2 (`CN=Radinho`) |

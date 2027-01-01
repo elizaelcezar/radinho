@@ -2,7 +2,8 @@ FROM node:22-alpine
 
 ENV NODE_ENV=production \
     PORT=8080 \
-    HOST=0.0.0.0
+    HOST=0.0.0.0 \
+    RADINHO_STATE_FILE=/app/data/state.json
 
 WORKDIR /app
 
@@ -11,6 +12,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY src ./src
+RUN mkdir -p /app/data && chown -R node:node /app/data
+VOLUME /app/data
 
 # Usuário não-root já existente na imagem oficial.
 USER node

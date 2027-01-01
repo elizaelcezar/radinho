@@ -5,11 +5,12 @@
 import http from 'node:http';
 import { STATUS_CODES } from 'node:http';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.2.8';
+export const VERSION = '1.3.0';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -24,6 +25,7 @@ export const DEFAULTS = Object.freeze({
   maxRooms: 500,
   maxClientsPerRoom: 16,
   emptyRoomTtlMs: 120000,
+  keepEmptyRooms: true,
   maxPendingHellos: 100,
 });
 
@@ -161,6 +163,8 @@ const defaultLogger = {
  * @param {number} [options.maxPendingHellos=100] conexões WS ainda sem hello
  * @param {number} [options.maxClientsPerRoom=16] participantes por sala
  * @param {number} [options.emptyRoomTtlMs=120000] tempo que uma sala vazia fica reservada
+ * @param {boolean} [options.keepEmptyRooms=true] mantém salas vazias permanentemente (persistência)
+ * @param {string} [options.stateFile=''] arquivo JSON para persistir salas/donos/roster
  * @param {{info?:Function,warn?:Function,error?:Function}|null} [options.logger]
  */
 export function createRelayServer(options = {}) {
@@ -176,6 +180,8 @@ export function createRelayServer(options = {}) {
   const maxPendingHellos = options.maxPendingHellos ?? DEFAULTS.maxPendingHellos;
   const maxClientsPerRoom = options.maxClientsPerRoom ?? DEFAULT_MAX_CLIENTS_PER_ROOM;
   const emptyRoomTtlMs = options.emptyRoomTtlMs ?? DEFAULTS.emptyRoomTtlMs;
+  const keepEmptyRooms = options.keepEmptyRooms ?? DEFAULTS.keepEmptyRooms;
+  const stateFile = options.stateFile ?? process.env.RADINHO_STATE_FILE ?? '';
   const audioBackpressureBytes =
     options.audioBackpressureBytes ?? DEFAULT_AUDIO_BACKPRESSURE_BYTES;
   const logger = options.logger === undefined ? defaultLogger : options.logger;
@@ -216,6 +222,67 @@ export function createRelayServer(options = {}) {
   const rooms = new Map();
   /** Chave do proprietário por código de sala; preserva o dono mesmo se ele sair e voltar. */
   const ownerTombstones = new Map();
+
+  function persistState() {
+    if (!stateFile) return;
+    try {
+      const roomsOut = [];
+      for (const room of rooms.values()) {
+        roomsOut.push({
+          code: room.code,
+          ownerKey: room.ownerKey,
+          blockedIds: [...room.blockedIds],
+          blockedNames: [...room.blockedNames],
+          members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, ownerKey: m.ownerKey })),
+        });
+      }
+      const payload = JSON.stringify({ version: VERSION, rooms: roomsOut });
+      mkdirSync(dirname(stateFile), { recursive: true });
+      const tmp = `${stateFile}.tmp`;
+      writeFileSync(tmp, payload, 'utf8');
+      renameSync(tmp, stateFile);
+    } catch (err) {
+      emit('error', { event: 'state_persist_error', name: err?.name ?? 'Error' });
+    }
+  }
+
+  function loadPersistedState() {
+    if (!stateFile || !existsSync(stateFile)) return;
+    try {
+      const data = JSON.parse(readFileSync(stateFile, 'utf8'));
+      for (const r of Array.isArray(data?.rooms) ? data.rooms : []) {
+        if (typeof r?.code !== 'string' || !ROOM_RE.test(r.code)) continue;
+        const members = new Map();
+        for (const m of Array.isArray(r.members) ? r.members : []) {
+          if (!Number.isInteger(m?.id) || m.id < 1 || m.id > 65535) continue;
+          members.set(m.id, {
+            id: m.id,
+            name: sanitizeName(m?.name),
+            ownerKey: typeof m?.ownerKey === 'string' ? m.ownerKey : null,
+            online: false,
+          });
+        }
+        rooms.set(r.code, {
+          code: r.code,
+          clients: new Map(),
+          floor: null,
+          ownerId: null,
+          ownerKey: typeof r.ownerKey === 'string' ? r.ownerKey : null,
+          blockedIds: new Set(Array.isArray(r.blockedIds) ? r.blockedIds.filter(Number.isInteger) : []),
+          blockedNames: new Set(Array.isArray(r.blockedNames) ? r.blockedNames.filter((x) => typeof x === 'string') : []),
+          deleted: false,
+          audioTurns: new Map(),
+          members,
+          peakClients: 0,
+          fullRejected: 0,
+          backpressureSkips: 0,
+        });
+      }
+    } catch (err) {
+      emit('error', { event: 'state_load_error', name: err?.name ?? 'Error' });
+    }
+  }
+  loadPersistedState();
   /** @type {Set<object>} todas as conexões WebSocket abertas (inclusive pré-hello) */
   const connections = new Set();
 
@@ -758,6 +825,7 @@ export function createRelayServer(options = {}) {
     if (room && !room.deleted) {
       const member = room.members.get(conn.id);
       if (member) member.name = name;
+      persistState();
       broadcastPresence(room);
     }
   }
@@ -778,6 +846,7 @@ export function createRelayServer(options = {}) {
     }
     if (!target) return;
     room.members.delete(target.id);
+    persistState();
     if (block) {
       room.blockedIds.add(target.id);
       room.blockedNames.add(target.name);
@@ -815,6 +884,7 @@ export function createRelayServer(options = {}) {
     room.deleted = true;
     ownerTombstones.delete(room.code);
     rooms.delete(room.code);
+    persistState();
     for (const c of [...room.clients.values()]) {
       fail(c, 'room_deleted', 'O canal foi encerrado pelo proprietário');
     }
@@ -1003,6 +1073,7 @@ export function createRelayServer(options = {}) {
     });
     counters.hellosAccepted += 1;
 
+    persistState();
     sendJsonTo(conn, { t: 'welcome', v: 1, id: assignedId, room: roomCode });
     broadcastPresence(room, conn);
   }
@@ -1242,28 +1313,36 @@ export function createRelayServer(options = {}) {
       const member = room.members.get(conn.id);
       if (member) member.online = false;
     }
-    if (room.clients.size === 0) {
+    const empty = room.clients.size === 0;
+    if (empty) {
       flushRoomAudioTurns(room);
       rememberOwner(room);
-      if (emptyRoomTtlMs <= 0) {
-        rooms.delete(room.code);
-      } else {
-        if (room.emptyTimer) clearTimeout(room.emptyTimer);
-        room.emptyTimer = setTimeout(() => {
-          if (room.clients.size === 0) rooms.delete(room.code);
-        }, emptyRoomTtlMs);
-        room.emptyTimer.unref?.();
+      if (!keepEmptyRooms) {
+        if (emptyRoomTtlMs <= 0) {
+          rooms.delete(room.code);
+        } else {
+          if (room.emptyTimer) clearTimeout(room.emptyTimer);
+          room.emptyTimer = setTimeout(() => {
+            if (room.clients.size === 0) rooms.delete(room.code);
+          }, emptyRoomTtlMs);
+          room.emptyTimer.unref?.();
+        }
+        persistState();
+        return;
       }
-      return;
     }
     if (room.ownerId === conn.id) {
       if (room.ownerKey) {
-        // Dono saiu: propriedade fica reservada para ele voltar (não transfere).
         rememberOwner(room);
+        room.ownerId = conn.clients?.[0]?.id ?? null;
         room.ownerId = null;
       } else {
         room.ownerId = room.clients.values().next().value?.id ?? null;
       }
+    }
+    if (empty) {
+      persistState();
+      return;
     }
     if (room.floor && room.floor.senderId === conn.id) {
       room.floor = null;
@@ -1280,6 +1359,7 @@ export function createRelayServer(options = {}) {
     for (const c of room.clients.values()) {
       if (c.dmTarget === conn.id) c.dmTarget = null;
     }
+    persistState();
     broadcastPresence(room, null, wasLeaving ? [conn.id] : null);
   }
 

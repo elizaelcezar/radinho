@@ -185,7 +185,7 @@ class TestClient {
 }
 
 async function startRelay(t, overrides = {}) {
-  const relay = createRelayServer({ host: '127.0.0.1', port: 0, logger: null, ...overrides });
+  const relay = createRelayServer({ host: '127.0.0.1', port: 0, logger: null, keepEmptyRooms: false, ...overrides });
   const address = await relay.listen();
   const port = address.port;
   const clients = [];
@@ -346,7 +346,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.2.8');
+  assert.equal(pkg.version, '1.3.0');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -374,7 +374,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.8',
+    version: '1.3.0',
     rooms: 0,
     clients: 0,
   });
@@ -383,7 +383,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.2.8');
+  assert.equal(root.json.version, '1.3.0');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -527,7 +527,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.2.8',
+    version: '1.3.0',
     rooms: 1,
     clients: 1,
   });
@@ -2078,4 +2078,42 @@ test('canal 287829: Elizael recupera a propriedade mesmo após reinício/entrada
   assert.equal(pa.owner, 1);
   const pb = await waitPresence(b, [{ id: 2, name: 'Outro' }, { id: 1, name: 'Elizael' }], 2);
   assert.equal(pb.owner, 1);
+});
+
+
+test('persistência: sala, roster e proprietário sobrevivem a reinício do relay', async (t) => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'radinho-state-'));
+  const stateFile = join(dir, 'state.json');
+  const ownerKey = 'elizaelpersist123456';
+  const ctx1 = await startRelay(t, { stateFile, keepEmptyRooms: true });
+  const a = await ctx1.connect();
+  const b = await ctx1.connect();
+  await a.sendJson({ t: 'hello', v: 1, room: '287829', id: 1, name: 'Elizael', ownerKey });
+  await a.waitJson((m) => m.t === 'welcome');
+  await helloOk(b, '287829', 2, 'Misa');
+  await waitPresence(a, [{ id: 1, name: 'Elizael' }, { id: 2, name: 'Misa' }], 2);
+  await a.close();
+  await b.close();
+  await ctx1.relay.close();
+
+  // Novo processo/servidor lendo o mesmo arquivo: sala e dono continuam.
+  const ctx2 = await startRelay(t, { stateFile, keepEmptyRooms: true });
+  const c = await ctx2.connect();
+  await c.sendJson({ t: 'hello', v: 1, room: '287829', id: 3, name: 'Elizael', ownerKey });
+  await c.waitJson((m) => m.t === 'welcome');
+  const pc = await c.waitFor((cl) => {
+    const list = cl.jsonMessages().filter((m) => m && m.t === 'presence');
+    if (!list.length) return null;
+    const last = list[list.length - 1];
+    return last.peers && last.peers.length === 2 ? last : null;
+  }, 'presence roster persistido');
+  assert.ok(pc);
+  assert.equal(pc.peers.filter((p) => p.name === 'Elizael').length, 1);
+  assert.equal(pc.owner, 3);
+  const misa = pc.peers.find((p) => p.name === 'Misa');
+  assert.ok(misa);
+  assert.equal(misa.online, false);
 });

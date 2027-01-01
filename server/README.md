@@ -43,10 +43,10 @@ Verificação rápida com o servidor rodando:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
-# {"ok":true,"service":"radinho-relay","version":"1.2.8","rooms":0,"clients":0}
+# {"ok":true,"service":"radinho-relay","version":"1.3.0","rooms":0,"clients":0}
 
 curl -i http://127.0.0.1:8080/
-# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.2.8","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
+# {"name":"radinho-relay","service":"Radinho — servidor de retransmissão de voz","version":"1.3.0","protocol":"radinho-v1","endpoints":{"health":"GET /health","websocket":"WS /ws"}}
 ```
 
 Exemplo mínimo de cliente local (salve como `cliente.mjs` dentro de `server/`
@@ -107,7 +107,7 @@ Todas as respostas são JSON (`Content-Type: application/json; charset=utf-8`,
 
 | Rota | Método | Resposta |
 | --- | --- | --- |
-| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.2.8","rooms":<n>,"clients":<n>}` |
+| `/health` | `GET` (ou `HEAD`) | `200` `{"ok":true,"service":"radinho-relay","version":"1.3.0","rooms":<n>,"clients":<n>}` |
 | `/` | `GET` (ou `HEAD`) | `200` com nome, versão, protocolo e endpoints. |
 | qualquer outra rota | — | `404` JSON `{"t":"error","code":"not_found",...}`. |
 | `/` ou `/health` com outro método | — | `405` JSON `{"t":"error","code":"method_not_allowed",...}`. |
@@ -351,6 +351,11 @@ servidor apenas escuta HTTP/WS na porta interna 8080.
 - **Instância única**: as salas vivem na memória deste processo. Não há
   coordenação entre réplicas; escalar horizontalmente sem afinidade quebraria
   o relay (mantenha 1 réplica ou use roteamento por sala no futuro).
+- **Persistência permanente (`RADINHO_STATE_FILE`)**: salas, `ownerKey`,
+  bloqueios e roster (incluindo offline) são gravados em JSON atômico
+  (ex.: `/app/data/state.json`, volume `radinho-state` no Dokploy) e
+  restaurados ao reiniciar/redeployar; sala só é removida quando o proprietário
+  exclui. `keepEmptyRooms` (padrão `true`) mantém salas vazias.
 - **Roster com offline (`presence`)**: participantes que caem ficam listados com
   `online:false` enquanto a sala tiver alguém online; `{"t":"leave","v":1}`
   remove explicitamente o participante e envia `removed:[id]` aos demais.
