@@ -10,7 +10,7 @@ import { dirname } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer } from 'ws';
 
-export const VERSION = '1.3.2';
+export const VERSION = '1.3.3';
 export const SERVICE_NAME = 'radinho-relay';
 
 export const DEFAULTS = Object.freeze({
@@ -75,6 +75,7 @@ const ROOT_DOC = Object.freeze({
     health: 'GET /health',
     download: 'GET /baixar',
     icon: 'GET /radinho-icon.png',
+    channels: 'GET /channels?name=SEU_NOME',
     websocket: 'WS /ws',
   }),
 });
@@ -378,7 +379,7 @@ export function createRelayServer(options = {}) {
 
   async function handleHttp(req, res) {
     const pathname = pathnameOf(req.url);
-    const known = pathname === '/' || pathname === '/health' || pathname === '/baixar' || pathname === '/radinho-icon.png' || pathname === '/admin/rooms' || pathname === '/admin/claim';
+    const known = pathname === '/' || pathname === '/health' || pathname === '/baixar' || pathname === '/radinho-icon.png' || pathname === '/channels' || pathname === '/admin/rooms' || pathname === '/admin/claim';
     if (!known) {
       sendJson(res, 404, { t: 'error', code: 'not_found', message: 'Rota não encontrada' });
       return;
@@ -421,6 +422,26 @@ export function createRelayServer(options = {}) {
         'Content-Length': RADINHO_ICON_PNG.length,
       });
       res.end(req.method === 'HEAD' ? undefined : RADINHO_ICON_PNG);
+      return;
+    }
+    if (pathname === '/channels') {
+      const qIndex = typeof req.url === 'string' ? req.url.indexOf('?') : -1;
+      const params = new URLSearchParams(qIndex === -1 ? '' : req.url.slice(qIndex + 1));
+      const wanted = sanitizeName(params.get('name') ?? '').toLowerCase();
+      const out = [];
+      if (wanted) {
+        for (const room of rooms.values()) {
+          if (room.deleted) continue;
+          if ([...room.blockedNames].some((n) => n.toLowerCase() === wanted)) continue;
+          const member = [...room.members.values()].find((m) => m.name.toLowerCase() === wanted);
+          if (!member) continue;
+          out.push({
+            code: room.code,
+            owner: room.ownerKey !== null && member.ownerKey === room.ownerKey,
+          });
+        }
+      }
+      sendJson(res, 200, { rooms: out });
       return;
     }
     if (pathname === '/admin/rooms' || pathname === '/admin/claim') {
