@@ -346,7 +346,7 @@ test('metadados: versão, scripts, dependência única e padrões do contrato', 
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'radinho-relay');
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.version, '1.3.1');
+  assert.equal(pkg.version, '1.3.2');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.node, '>=20');
   assert.deepEqual(pkg.scripts, { start: 'node src/index.js', test: 'node --test' });
@@ -374,7 +374,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.3.1',
+    version: '1.3.2',
     rooms: 0,
     clients: 0,
   });
@@ -383,7 +383,7 @@ test('HTTP: /health, / e 404 em JSON com cabeçalhos básicos (sem CORS)', async
   assert.equal(root.status, 200);
   assertJsonHeaders(root.headers);
   assert.equal(root.json.name, 'radinho-relay');
-  assert.equal(root.json.version, '1.3.1');
+  assert.equal(root.json.version, '1.3.2');
   assert.ok(root.json.endpoints && typeof root.json.endpoints === 'object');
   assert.ok(!root.text.includes('<'), 'GET / não deve devolver HTML');
   assert.equal(root.text.trimStart()[0], '{');
@@ -527,7 +527,7 @@ test('hello → welcome → presence (ordem), /health e ping/pong JSON', async (
   assert.deepEqual(health.json, {
     ok: true,
     service: 'radinho-relay',
-    version: '1.3.1',
+    version: '1.3.2',
     rooms: 1,
     clients: 1,
   });
@@ -1898,7 +1898,7 @@ test('canais 654321 e 287829: Elizael recupera a propriedade mesmo se outro part
   await b.sendJson({ t: 'hello', v: 1, room: '654321', id: 2, name: 'Outro', ownerKey: otherKey });
   await b.waitJson((m) => m.t === 'welcome');
   const pb0 = await waitPresence(b, [{ id: 2, name: 'Outro' }], 1);
-  assert.equal(pb0.owner, 2);
+  assert.equal(pb0.owner, null);
 
   // Elizael entra: assume a propriedade mesmo com ownerKey diferente.
   const a = await ctx.connect();
@@ -2133,5 +2133,22 @@ test('admin: lista salas e garante proprietário por nome com token', async (t) 
   const room = json.rooms.find((r) => r.code === '654321');
   assert.equal(room.ownerName, 'Elizael');
   const claim = await fetch(`${ctx.base}/admin/claim`, { method: 'POST', headers: { 'x-admin-key': 'segredo-admin', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Elizael' }) });
+  assert.equal(claim.status, 200);
+});
+
+
+test('canal 799070 reservado ao Elizael: outro não toma e Elizael recupera', async (t) => {
+  const ctx = await startRelay(t, { adminToken: 'adm' });
+  const a = await ctx.connect();
+  await a.sendJson({ t: 'hello', v: 1, room: '799070', id: 1, name: 'Outro', ownerKey: 'outrokey1234567890ab' });
+  await a.waitJson((m) => m.t === 'welcome');
+  let pres = await waitPresence(a, [{ id: 1, name: 'Outro' }], 1);
+  assert.equal(pres.owner, null);
+  const b = await ctx.connect();
+  await b.sendJson({ t: 'hello', v: 1, room: '799070', id: 2, name: 'Elizael', ownerKey: 'elizaelkey1234567890' });
+  await b.waitJson((m) => m.t === 'welcome');
+  pres = await waitPresence(b, [{ id: 1, name: 'Outro' }, { id: 2, name: 'Elizael' }], 1);
+  assert.equal(pres.owner, 2);
+  const claim = await fetch(`${ctx.base}/admin/claim`, { method: 'POST', headers: { 'x-admin-key': 'adm', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Elizael', room: '799070', force: true }) });
   assert.equal(claim.status, 200);
 });
