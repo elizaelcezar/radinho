@@ -189,34 +189,41 @@ class AutoPolicyTest {
 
     @Test
     fun hostHasPriorityOnTieAndClientWifiPausesHostBluetooth() {
-        // Sem locais → Internet (se disponível) ou null
+        // Com Internet utilizável, Internet sempre vence (ninguém isolado em grupo local).
+        val internetWithLocals = AutoPolicy.select(AutoTransport.WIFI, AutoTransport.BLUETOOTH, true)
+        assertEquals(AutoTransport.INTERNET, internetWithLocals.transport)
+        assertFalse(internetWithLocals.useHost)
+        assertFalse(internetWithLocals.closeClientSessions)
+        assertFalse(internetWithLocals.closeInternet)
+        assertEquals(AutoTransport.INTERNET, AutoPolicy.select(AutoTransport.WIFI, AutoTransport.WIFI, true).transport)
+        assertEquals(AutoTransport.INTERNET, AutoPolicy.select(null, AutoTransport.BLUETOOTH, true).transport)
         assertEquals(AutoTransport.INTERNET, AutoPolicy.select(null, null, true).transport)
         assertNull(AutoPolicy.select(null, null, false).transport)
 
-        // Host Wi‑Fi vence qualquer cliente e manda fechar clientes
-        val hostWifiVsBt = AutoPolicy.select(AutoTransport.WIFI, AutoTransport.BLUETOOTH, true)
+        // Offline: host Wi‑Fi vence qualquer cliente e manda fechar clientes
+        val hostWifiVsBt = AutoPolicy.select(AutoTransport.WIFI, AutoTransport.BLUETOOTH, false)
         assertEquals(AutoTransport.WIFI, hostWifiVsBt.transport)
         assertTrue(hostWifiVsBt.useHost)
         assertTrue(hostWifiVsBt.closeClientSessions)
         assertTrue(hostWifiVsBt.closeInternet)
 
-        // Empate (Wi‑Fi host × Wi‑Fi cliente ou BT host × BT cliente): vence o host
-        val tieWifi = AutoPolicy.select(AutoTransport.WIFI, AutoTransport.WIFI, true)
+        // Offline empate (Wi‑Fi host × Wi‑Fi cliente ou BT host × BT cliente): vence o host
+        val tieWifi = AutoPolicy.select(AutoTransport.WIFI, AutoTransport.WIFI, false)
         assertTrue(tieWifi.useHost)
         assertTrue(tieWifi.closeClientSessions)
-        val tieBt = AutoPolicy.select(AutoTransport.BLUETOOTH, AutoTransport.BLUETOOTH, true)
+        val tieBt = AutoPolicy.select(AutoTransport.BLUETOOTH, AutoTransport.BLUETOOTH, false)
         assertTrue(tieBt.useHost)
         assertFalse(tieBt.pauseHostBluetooth)
 
-        // Cliente Wi‑Fi é estritamente melhor que host Bluetooth: mantém cliente e pausa BT do host
-        val clientWifiVsHostBt = AutoPolicy.select(AutoTransport.BLUETOOTH, AutoTransport.WIFI, true)
+        // Offline cliente Wi‑Fi é estritamente melhor que host Bluetooth: mantém cliente e pausa BT do host
+        val clientWifiVsHostBt = AutoPolicy.select(AutoTransport.BLUETOOTH, AutoTransport.WIFI, false)
         assertEquals(AutoTransport.WIFI, clientWifiVsHostBt.transport)
         assertFalse(clientWifiVsHostBt.useHost)
         assertFalse(clientWifiVsHostBt.closeClientSessions)
         assertTrue(clientWifiVsHostBt.pauseHostBluetooth)
 
-        // Cliente Bluetooth sem host
-        val clientBt = AutoPolicy.select(null, AutoTransport.BLUETOOTH, true)
+        // Offline cliente Bluetooth sem host
+        val clientBt = AutoPolicy.select(null, AutoTransport.BLUETOOTH, false)
         assertEquals(AutoTransport.BLUETOOTH, clientBt.transport)
         assertFalse(clientBt.useHost)
         assertFalse(clientBt.pauseHostBluetooth)

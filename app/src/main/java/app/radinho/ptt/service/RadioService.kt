@@ -51,6 +51,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +90,7 @@ class RadioService : Service() {
     private var keepAliveJob: kotlinx.coroutines.Job? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var focusRetryJob: kotlinx.coroutines.Job? = null
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (AudioFocusPolicy.actionFor(change)) {
@@ -96,8 +98,13 @@ class RadioService : Service() {
                 audioSilenced = true
                 stopTalking()
                 applyPlaybackMutes()
+                // Perda permanente (outro app tomou o foco): tenta retomar sozinho.
+                // Perda transitória (ligação) espera o GAIN; ações do usuário recuperam.
+                if (change == AudioFocusPolicy.FOCUS_LOSS) scheduleFocusRecovery(1200L)
             }
             AudioFocusPolicy.Action.RESUME -> {
+                focusRetryJob?.cancel()
+                focusRetryJob = null
                 audioSilenced = false
                 applyPlaybackMutes()
             }
@@ -229,6 +236,7 @@ class RadioService : Service() {
 
     fun startTalking() {
         val slot = focusedSlot() ?: return
+        recoverAudioFocusIfSilenced()
         slot.session?.startTalking() ?: slot.autoController?.startTalking()
     }
 
@@ -283,6 +291,7 @@ class RadioService : Service() {
 
     fun selectChannel(key: String?) {
         val slot = key?.let { slots[it] } ?: return
+        recoverAudioFocusIfSilenced()
         // Ao entrar na sala, o silenciamento temporário é desfeito.
         mutedKeys.remove(slot.key)
         if (slot.info.muted) slot.info = slot.info.copy(muted = false)
@@ -778,8 +787,18 @@ class RadioService : Service() {
         } catch (_: Exception) {
             wifiLock = null
         }
+        requestAudioFocus()
+    }
+
+    private fun requestAudioFocus(force: Boolean = false) {
         try {
-            val am = getSystemService(AudioManager::class.java)
+            val am = getSystemService(AudioManager::class.java) ?: return
+            if (force) {
+                audioFocusRequest?.let { runCatching { am.abandonAudioFocusRequest(it) } }
+                audioFocusRequest = null
+            } else if (audioFocusRequest != null) {
+                return
+            }
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -796,9 +815,32 @@ class RadioService : Service() {
         }
     }
 
+    private fun scheduleFocusRecovery(delayMs: Long) {
+        focusRetryJob?.cancel()
+        focusRetryJob = serviceScope.launch {
+            delay(delayMs)
+            if (destroyed || slots.isEmpty() || !audioSilenced) return@launch
+            audioSilenced = false
+            applyPlaybackMutes()
+            requestAudioFocus(force = true)
+        }
+    }
+
+    private fun recoverAudioFocusIfSilenced() {
+        if (!audioSilenced) return
+        focusRetryJob?.cancel()
+        focusRetryJob = null
+        audioSilenced = false
+        applyPlaybackMutes()
+        requestAudioFocus(force = true)
+    }
+
     private fun releaseRuntimeResources() {
         keepAliveJob?.cancel()
         keepAliveJob = null
+        focusRetryJob?.cancel()
+        focusRetryJob = null
+        audioSilenced = false
         runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
         wakeLock = null
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }

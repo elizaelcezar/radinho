@@ -43,9 +43,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Controlador do modo Automático (protocolo v1, seção 7). Vive no RadioService (foreground):
- * mantém hosts Wi‑Fi/Bluetooth locais, descoberta periódica, probes Bluetooth, fallback
- * Internet opcional e troca de transporte por prioridade (Wi‑Fi > Bluetooth > Internet),
- * com no máximo uma sessão de áudio ativa por vez.
+ * mantém hosts Wi‑Fi/Bluetooth locais, descoberta periódica, probes Bluetooth e sessão
+ * Internet. Quando a Internet está utilizável ela é a sessão ativa (todos na mesma sala
+ * do servidor); os transportes locais só entram quando não há Internet (ou sem código).
  *
  * A contagem de clientes do host local vem do roster AUTENTICADO do LocalHub (pós-hello),
  * nunca de conexões TCP/RFCOMM apenas aceitas. Falhas de hosts são recuperadas com backoff.
@@ -255,7 +255,7 @@ class AutoController(
     // ---------- Hosts locais com recuperação por backoff ----------
 
     private fun ensureWifiHost() {
-        if (stopped || wifiHost != null) return
+        if (stopped || wifiHost != null || internetUsable()) return
         if (SystemClock.elapsedRealtime() < wifiHostRetryAt) return
         var managerRef: WifiHostManager? = null
         val manager = WifiHostManager(
@@ -296,7 +296,7 @@ class AutoController(
     }
 
     private fun ensureBluetoothHost() {
-        if (stopped || btHost != null) return
+        if (stopped || btHost != null || internetUsable()) return
         if (SystemClock.elapsedRealtime() < btHostRetryAt) return
         val adapter = bluetoothAdapter() ?: return
         if (!hasBluetoothPermission() || !runCatching { adapter.isEnabled }.getOrDefault(false)) return
@@ -368,6 +368,12 @@ class AutoController(
 
     private fun onLocalHostCountsChanged() {
         if (stopped) return
+        if (internetUsable()) {
+            wifiClients = 0
+            btClients = 0
+            stopHostSession()
+            return
+        }
         val total = wifiClients + btClients
         if (total > 0 && hostSession == null) {
             // Sempre sobe o host local quando há cliente autenticado, mesmo que exista sessão cliente.
@@ -432,13 +438,15 @@ class AutoController(
         scope.launch {
             while (isActive && !stopped) {
                 try {
-                    ensureWifiHost()
-                    ensureBluetoothHost()
-                    if (!wifiLocalActiveOrConnecting()) {
-                        val hosts = withContext(Dispatchers.IO) { WifiDiscovery.discover(appContext, DISCOVERY_TIMEOUT_MS) }
-                        if (!stopped && !wifiLocalActiveOrConnecting()) {
-                            val target = AutoPolicy.shouldActAsWifiClient(node, hosts, code)
-                            if (target != null) startWifiClient(target)
+                    if (!internetUsable()) {
+                        ensureWifiHost()
+                        ensureBluetoothHost()
+                        if (!wifiLocalActiveOrConnecting()) {
+                            val hosts = withContext(Dispatchers.IO) { WifiDiscovery.discover(appContext, DISCOVERY_TIMEOUT_MS) }
+                            if (!stopped && !internetUsable() && !wifiLocalActiveOrConnecting()) {
+                                val target = AutoPolicy.shouldActAsWifiClient(node, hosts, code)
+                                if (target != null) startWifiClient(target)
+                            }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -517,7 +525,7 @@ class AutoController(
     }
 
     private fun shouldProbeBluetooth(): Boolean {
-        if (stopped) return false
+        if (stopped || internetUsable()) return false
         if (wifiClientSession != null || wifiClients > 0) return false
         if (hostSession != null || btClientSession != null) return false
         if (activeTransport == AutoTransport.WIFI || activeTransport == AutoTransport.BLUETOOTH) return false
@@ -660,6 +668,11 @@ class AutoController(
 
     private fun hasInternetFallback(): Boolean = Validation.isValidRoom(code) && !serverUrl.isNullOrBlank()
 
+    private fun internetUsable(): Boolean {
+        val st = internetState ?: return false
+        return internetSession != null && st.phase != ChannelPhase.CONNECTING
+    }
+
     private fun ensureInternet(resetBackoff: Boolean = false) {
         if (stopped || !hasInternetFallback()) return
         if (activeTransport == AutoTransport.WIFI || activeTransport == AutoTransport.BLUETOOTH) return
@@ -742,6 +755,24 @@ class AutoController(
 
     // ---------- Seleção e troca de transporte (uma sessão ativa por vez) ----------
 
+    /** Fecha clientes/hosts locais para todos ficarem no servidor enquanto a Internet está ativa. */
+    private fun stopLocalTransports() {
+        closeWifiClient()
+        closeBtClientSilently()
+        stopHostSession()
+        val wifi = wifiHost
+        wifiHost = null
+        runCatching { wifi?.stop() }
+        val bt = btHost
+        btHost = null
+        runCatching { bt?.setPaused(false) }
+        runCatching { bt?.stop() }
+        wifiClients = 0
+        btClients = 0
+        wifiHostRetryAt = 0L
+        btHostRetryAt = 0L
+    }
+
     private fun updateActive() {
         if (stopped) return
         val wifiClientUsable = wifiClientSession != null && wifiClientState != null &&
@@ -774,7 +805,16 @@ class AutoController(
             else -> internetSession
         }
 
-        // Host vencedor: fecha sessões cliente para nunca duplicar áudio.
+        if (newTransport == AutoTransport.INTERNET) {
+            // Internet é a sessão única: evita ficar preso num grupo local isolado.
+            if (wifiClientSession != null || btClientSession != null || hostSession != null ||
+                wifiHost != null || btHost != null || wifiClients > 0 || btClients > 0
+            ) {
+                stopLocalTransports()
+            }
+        }
+
+        // Host vencedor (offline): fecha sessões cliente para nunca duplicar áudio.
         if (selection.closeClientSessions) {
             closeWifiClient()
             closeBtClientSilently()

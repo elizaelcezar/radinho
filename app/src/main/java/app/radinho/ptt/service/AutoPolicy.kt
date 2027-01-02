@@ -90,12 +90,21 @@ object AutoPolicy {
 
     /**
      * Escolhe UMA sessão ativa entre host local, cliente local e Internet.
-     * - Host e cliente são comparados por prioridade; em empate vence o host (fecha clientes).
-     * - Cliente estritamente melhor (Wi‑Fi cliente × host Bluetooth) mantém o cliente e
-     *   manda pausar o host Bluetooth (fecha os clientes BT do host).
-     * - Internet só é escolhida quando não há host nem cliente local utilizável.
+     * - Com Internet utilizável, Internet SEMPRE vence: todos os participantes da sala
+     *   ficam no mesmo servidor e ninguém fica isolado em um grupo Wi‑Fi/Bluetooth local.
+     * - Sem Internet: host e cliente locais são comparados por prioridade; em empate
+     *   vence o host (fecha clientes); cliente estritamente melhor mantém o cliente e
+     *   manda pausar o host Bluetooth.
      */
     fun select(host: AutoTransport?, client: AutoTransport?, internetUsable: Boolean): Selection {
+        if (internetUsable) {
+            return Selection(
+                transport = AutoTransport.INTERNET,
+                useHost = false,
+                closeClientSessions = false,
+                pauseHostBluetooth = false,
+            )
+        }
         if (host != null && (client == null || priority.indexOf(host) <= priority.indexOf(client))) {
             return Selection(
                 transport = host,
