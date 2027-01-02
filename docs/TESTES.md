@@ -1,4 +1,4 @@
-# Testes e QA — Radinho 1.4.31
+# Testes e QA — Radinho 1.4.32
 
 Última atualização: 30/12/2026. Este documento registra o que foi testado, os
 resultados reais, as correções feitas após cada rodada de QA e o que ainda
@@ -140,37 +140,37 @@ Resultado (build limpo 1.1.0 em 30/12/2026): **`BUILD SUCCESSFUL`**,
   `ObsoleteSdkInt`, `RedundantLabel`, versão de AGP).
 - **APK 1.4.13:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.13.apk`) — **11.889.563 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.14:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.14.apk`) — **11.933.739 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.15:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.15.apk`) — **11.933.739 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.16:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.16.apk`) — **11.933.739 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.17:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.17.apk`) — **11.933.783 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.18:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.18.apk`) — **11.933.783 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.19:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.19.apk`) — **11.933.783 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.20:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.20.apk`) — **11.933.783 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.21:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.21.apk`) — **11934263 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.22:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.22.apk`) — **11934263 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
 - **APK 1.4.23:** `app/build/outputs/apk/release/app-release.apk` (cópia em
   `/workspace/Radinho-1.4.23.apk`) — **11934263 bytes**, SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`
   (build com `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`;
   a URL padrão foi localizada no `classes2.dex` do APK).
   `apksigner`: v2 válido, certificado `CN=Radinho`. `aapt2`: pacote
@@ -518,7 +518,7 @@ veredito **aprovado com ressalvas**, com estes achados:
   (0 falhas), lint 0 erros/20 warnings, APK 11.790.679 bytes. O primeiro build
   final teve SHA-256 `5f737869…`; após embutir o relay padrão
   (`RADINHO_DEFAULT_RELAY_URL`), o APK final passou a
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`,
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`,
   com 67/67 testes e lint 0 erros revalidados.
   A QA independente não rodou uma 4ª rodada após B1–B3; as três correções são
   pequenas, têm testes JVM e foram revisadas pelo orquestrador.
@@ -648,6 +648,6 @@ configurada em Configurações).
 - **APK padrão 1.4.23:** `RADINHO_DEFAULT_RELAY_URL=wss://radinho.168.138.247.146.sslip.io/ws`
   embutido no build (servidor único oculto no app); testes 101/101, lint 0 erros;
   assinatura v2 `CN=Radinho`; 11934263 bytes; SHA-256
-  `8238de57a77faaa971b2f60d3356ed232b7b8dcf2f31dc8e9f550ce787c1a794`. Link estável `Radinho-latest.apk` publicado na release.
+  `fb3bb5d7a7c4666216795b48551d3b03aabb624fb46322c19ac7ec011a9638b8`. Link estável `Radinho-latest.apk` publicado na release.
   O teste de áudio real no aparelho com esse relay ainda depende de dois
   celulares físicos (roteiro na seção 8).

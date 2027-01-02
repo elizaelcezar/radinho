@@ -1,9 +1,8 @@
 package app.radinho.ptt.ui
 
+import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
-import android.provider.Settings
-import java.security.MessageDigest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.ComponentName
@@ -14,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.IBinder
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.radinho.ptt.BuildConfig
@@ -93,7 +93,6 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     private var discoveryJob: Job? = null
     private var serverTestJob: Job? = null
     private var lastNoticeId = 0L
-    private var savedChannelsMigrated = false
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -380,19 +379,7 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
      * O código nunca repete nenhuma sala salva/atual/canal ativo — sem duplicatas
      * entre Automático (local/Bluetooth) e Internet.
      */
-    private fun ensureOwnerKey(room: String): String {
-        prefs.ownerKey(room)?.let { return it }
-        // Determinístico por aparelho + canal: sobrevive a limpar dados/reinstalar o app.
-        val androidId = runCatching {
-            Settings.Secure.getString(getApplication<Application>().contentResolver, Settings.Secure.ANDROID_ID)
-        }.getOrNull().orEmpty().ifBlank { "radinho-device" }
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$androidId|$room".toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-        val key = "c" + digest.take(31)
-        prefs.setOwnerKey(room, key)
-        return key
-    }
+    private fun ensureOwnerKey(room: String): String = prefs.ensureOwnerKey(room)
 
     /** Sorteia um código único para mostrar na confirmação antes de criar de fato. */
     fun previewRoomCode(): String {
@@ -443,19 +430,44 @@ class RadinhoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Canais em que o usuário participava (versões antigas guardavam em activeChannels)
-     * passam a aparecer em "Seus canais". Nenhuma sala é conectada/criada sozinha:
-     * o usuário escolhe o canal e toca em Entrar.
+     * Reabre os canais que estavam ativos quando o app/serviço foi encerrado pelo
+     * sistema (mesmo após sair do app e demorar a voltar). Somente canais ativos
+     * de verdade são restaurados; o histórico nunca é conectado sozinho.
      */
     fun restoreActiveChannelsIfNeeded() {
-        if (savedChannelsMigrated) return
-        savedChannelsMigrated = true
-        val legacy = prefs.activeChannels
-        if (legacy.isNotEmpty()) {
-            val merged = RoomBook.merge(prefs.savedRooms, legacy)
-            prefs.savedRooms = merged
-            prefs.activeChannels = emptyList()
-            _ui.update { it.copy(savedRooms = merged) }
+        if (_ui.value.channels.isNotEmpty()) return
+        val rooms = prefs.activeChannels
+        if (rooms.isEmpty()) {
+            refreshServerChannels(force = true)
+            return
+        }
+        val app = getApplication<Application>()
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        val name = effectiveName()
+        if (name.isBlank()) return
+        val serverCandidate = RelayConfig.effectiveServer(prefs)
+        val serverUrl = ServerUrl.check(serverCandidate, BuildConfig.DEBUG).url
+        var startedAny = false
+        rooms.forEach { saved ->
+            val room = saved.code
+            val ownerKey = prefs.ensureOwnerKey(room)
+            rememberRoom(room, saved.mode)
+            val started = try {
+                if (saved.mode == Mode.AUTO) {
+                    RadioService.startAuto(app, room, serverUrl, name, ownerKey)
+                } else {
+                    RadioService.startInternet(app, room, serverUrl.orEmpty(), name, ownerKey)
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (started) startedAny = true
+        }
+        if (startedAny) {
+            _ui.update { it.copy(minimized = true) }
+            if (binder == null) bindForChannel()
         }
         refreshServerChannels(force = true)
     }

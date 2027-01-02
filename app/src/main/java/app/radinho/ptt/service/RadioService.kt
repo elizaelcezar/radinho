@@ -27,6 +27,8 @@ import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.MainActivity
 import app.radinho.ptt.R
 import app.radinho.ptt.data.Prefs
+import app.radinho.ptt.data.RelayConfig
+import app.radinho.ptt.data.SavedRoom
 import app.radinho.ptt.protocol.Discovery
 import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.protocol.Validation
@@ -150,6 +152,7 @@ class RadioService : Service() {
             ACTION_LEAVE -> leaveChannel(intent.getStringExtra(EXTRA_CHANNEL_KEY))
             ACTION_TOGGLE_TALK -> toggleTalkFromNotification(intent.getStringExtra(EXTRA_CHANNEL_KEY))
             else -> {
+                if (slots.isEmpty()) restorePersistedActiveChannels()
                 if (slots.isEmpty()) stopSelfSafely()
             }
         }
@@ -177,6 +180,50 @@ class RadioService : Service() {
     }
 
     private fun focusedSlot(): Slot? = focusedKey?.let { slots[it] } ?: slots.values.lastOrNull()
+
+    /** Persiste no aparelho somente os canais Internet/Automático realmente ativos. */
+    private fun persistActiveChannels() {
+        val active = slots.values.mapNotNull { slot ->
+            val info = slot.info
+            val room = info.room?.takeIf { Validation.isValidRoom(it) } ?: return@mapNotNull null
+            when (info.mode) {
+                Mode.AUTO -> SavedRoom(room, Mode.AUTO)
+                Mode.INTERNET -> SavedRoom(room, Mode.INTERNET)
+                else -> null
+            }
+        }.distinctBy { it.code }
+        val prefs = Prefs(applicationContext)
+        if (prefs.activeChannels != active) prefs.activeChannels = active
+    }
+
+    /** Reinicia os canais ativos após o sistema recriar o serviço (START_STICKY nulo). */
+    private fun restorePersistedActiveChannels() {
+        val prefs = Prefs(applicationContext)
+        val rooms = prefs.activeChannels
+        if (rooms.isEmpty()) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val name = Validation.sanitizeName(prefs.name, Validation.MAX_NAME_LENGTH, "")
+        if (name.isBlank()) return
+        val serverUrl = ServerUrl.check(RelayConfig.effectiveServer(prefs), BuildConfig.DEBUG).url
+        for (saved in rooms) {
+            val room = saved.code
+            val kind = if (saved.mode == Mode.AUTO) KIND_AUTO else KIND_INTERNET
+            val key = if (saved.mode == Mode.AUTO) "auto:$room" else "internet:$room"
+            if (slots.containsKey(key)) continue
+            val intent = Intent(this, RadioService::class.java)
+                .putExtra(EXTRA_KIND, kind)
+                .putExtra(EXTRA_NAME, name)
+                .putExtra(EXTRA_ROOM, room)
+                .putExtra(EXTRA_OWNER_KEY, prefs.ensureOwnerKey(room))
+            if (kind == KIND_INTERNET) {
+                if (serverUrl == null) continue
+                intent.putExtra(EXTRA_URL, serverUrl)
+            } else if (serverUrl != null) {
+                intent.putExtra(EXTRA_URL, serverUrl)
+            }
+            startChannel(kind, intent)
+        }
+    }
 
     // ---------- Comandos para a Activity ----------
 
@@ -272,6 +319,7 @@ class RadioService : Service() {
         val slot = slots.remove(target) ?: return
         mutedKeys.remove(target)
         cleanupSlot(slot)
+        persistActiveChannels()
         if (slots.isEmpty()) {
             focusedKey = null
             releaseRuntimeResources()
@@ -365,6 +413,7 @@ class RadioService : Service() {
         }
         if (!inForeground) promoteToForeground(focused) else forceUpdateNotification(focused)
         applyPlaybackMutes()
+        persistActiveChannels()
     }
 
     private fun startChannel(kind: String, intent: Intent) {
@@ -607,6 +656,7 @@ class RadioService : Service() {
         if (slots[slot.key] !== slot) return
         slots.remove(slot.key)
         cleanupSlot(slot)
+        persistActiveChannels()
         noticeCounter++
         if (slots.isEmpty()) {
             focusedKey = null
@@ -622,6 +672,7 @@ class RadioService : Service() {
     }
 
     private fun publishState(clearNotice: Boolean = false) {
+        persistActiveChannels()
         val channels = slots.values.map { it.info }
         val focused = focusedSlot()?.info ?: channels.lastOrNull()
         _state.update {

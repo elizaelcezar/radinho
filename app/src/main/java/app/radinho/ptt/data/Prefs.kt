@@ -1,10 +1,12 @@
 package app.radinho.ptt.data
 
 import android.content.Context
+import android.provider.Settings
 import app.radinho.ptt.BuildConfig
 import app.radinho.ptt.protocol.ServerUrl
 import app.radinho.ptt.protocol.UpdateRelease
 import app.radinho.ptt.protocol.Validation
+import java.security.MessageDigest
 
 /** Preferências locais (SharedPreferences): nome, servidor de internet e modo de toque do PTT. */
 class Prefs(context: Context) {
@@ -64,6 +66,21 @@ class Prefs(context: Context) {
         if (!Validation.isValidRoom(room)) return
         if (key.isNullOrBlank()) prefs.edit().remove("$KEY_OWNER_PREFIX$room").apply()
         else prefs.edit().putString("$KEY_OWNER_PREFIX$room", key).apply()
+    }
+
+    /** Chave de proprietário persistente e determinística por aparelho + canal. */
+    fun ensureOwnerKey(room: String): String {
+        if (!Validation.isValidRoom(room)) return ""
+        ownerKey(room)?.let { return it }
+        val androidId = runCatching {
+            Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty().ifBlank { "radinho-device" }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$androidId|$room".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val key = "c" + digest.take(31)
+        setOwnerKey(room, key)
+        return key
     }
 
     /** Contatos vistos em canais (nome + último canal/modo), guardados só no aparelho. */
